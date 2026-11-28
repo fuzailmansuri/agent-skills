@@ -50,3 +50,19 @@ changes. Report each proposed removal's consumer search and remaining uncertaint
 Use `preflight.py` for selected static errors, then review its limits and the raw
 diff. Validate compilation, boot, regressions and performance separately when the
 necessary environment and task authorization are available.
+
+## Android 17 SELinux and Video-Mode Display Pitfalls
+
+- Apps targeting SDK <= 36 run in versioned domains such as `priv_app_36` and
+  `platform_app_36` on Android 17, so SoC `sepolicy_vndr` rules written for unversioned
+  `priv_app` / `platform_app` (`hal_client_domain`, `get_prop`) must be mirrored explicitly
+  for `*_36` domains in device policy.
+- System-UID helper apps using isolated domains (via `extra_system_uid_app_domain(...)`) do
+  not inherit `system_app` permissions from `sepolicy_vndr`; inspect real binder/service
+  denials (such as QSPM HAL client access or allowed `service_manager find` services) and
+  verify under SELinux enforcing (`user` build) because `permissive` logs often hit audit
+  rate limits and hide enforcing breakages.
+- When debugging video-mode panel flicker under adaptive colors or low-FPS transitions,
+  check HWC dumps, `GetSupportedBitClkRate` zero-rate handling, and idle-fallback props
+  (`vendor.display.idle_time`, `vendor.display.enable_allow_idle_fallback`) rather than
+  mutating SurfaceFlinger composition/WFD properties blindly.

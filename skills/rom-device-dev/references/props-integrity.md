@@ -27,3 +27,19 @@ result to identify the failed layer. State what cannot be tested. Do not weaken
 SELinux, disable validation, or alter attestation paths as a speculative workaround.
 Scope experiments and cross-repository changes to the user's request and existing
 branch model; do not invent a universal integration or merge policy.
+
+## BuildFlavor, Kernel Host Hygiene and Storage Path Normalization
+
+- In `build/soong/scripts/gen_build_prop.py`, `BuildFlavor` is computed from `DeviceProduct`
+  before `PRODUCT_BUILD_PROP_OVERRIDES` runs `override_config`. Set `BuildFlavor` explicitly
+  alongside `DeviceProduct` in `PRODUCT_BUILD_PROP_OVERRIDES` when renaming a product so
+  `ro.build.flavor` matches `<DeviceProduct>-<variant>`.
+- Sanitize `/proc/version` builder identity (`KBUILD_BUILD_USER` / `KBUILD_BUILD_HOST`) in
+  the ROM kernel build task (`KERNEL_MAKE_FLAGS`) instead of editing kernel source trees;
+  avoid `@` handles or hostnames that flag automated scanner heuristics.
+- Check both `shouldBlockDirectoryFromTree` and `shouldHideDocument` / `isRestrictedPath` in
+  `ExternalStorageProvider` so paths pass through NFD normalization and
+  `DEFAULT_IGNORABLE_CODE_POINT` stripping (`CVE-2024-43093` ZWC / soft-hyphen bypasses).
+- When a device ships its OEM camera package (`com.nothing.camera` or equivalent), exclude
+  duplicate AOSP/custom camera packages (such as `Aperture`) via a product guard and align
+  `vendor.camera.aux.packagelist` rather than shipping two competing camera apps.

@@ -3,7 +3,8 @@
 name: rom-device-dev
 description: >-
   Develop and maintain Android ROM device trees, HAL integration, kernels, manifests,
-  and SELinux policy. Use for device bring-up, subsystem failures, cross-tree ports,
+  SELinux policy, and performance/memory/display tuning. Use for device bring-up,
+  subsystem failures, cross-tree ports, zram/LMKD/SurfaceFlinger/scheduler tuning,
   or SystemUI and framework changes that depend on device integration.
 ---
 
@@ -79,6 +80,7 @@ check the exact destination and use a pinned force-with-lease for an authorized 
 | Identity, credit, publishing and history | [git-conventions.md](references/git-conventions.md) |
 | Manifest selection and cross-repo changes | [repo-manifests.md](references/repo-manifests.md) |
 | Kernel, modules and device trees | [kernel-level-work.md](references/kernel-level-work.md) |
+| Performance, memory, display and scheduler tuning | [performance-tuning.md](references/performance-tuning.md) |
 | Build properties, KeyMint and attestation | [props-integrity.md](references/props-integrity.md) |
 | SystemUI and Launcher integration | [ui-ux-systemui.md](references/ui-ux-systemui.md) |
 | Private fork map and sync log | [upstreams-template.md](references/upstreams-template.md) |
@@ -140,6 +142,22 @@ changes. Report each proposed removal's consumer search and remaining uncertaint
 Use `preflight.py` for selected static errors, then review its limits and the raw
 diff. Validate compilation, boot, regressions and performance separately when the
 necessary environment and task authorization are available.
+
+## Android 17 SELinux and Video-Mode Display Pitfalls
+
+- Apps targeting SDK <= 36 run in versioned domains such as `priv_app_36` and
+  `platform_app_36` on Android 17, so SoC `sepolicy_vndr` rules written for unversioned
+  `priv_app` / `platform_app` (`hal_client_domain`, `get_prop`) must be mirrored explicitly
+  for `*_36` domains in device policy.
+- System-UID helper apps using isolated domains (via `extra_system_uid_app_domain(...)`) do
+  not inherit `system_app` permissions from `sepolicy_vndr`; inspect real binder/service
+  denials (such as QSPM HAL client access or allowed `service_manager find` services) and
+  verify under SELinux enforcing (`user` build) because `permissive` logs often hit audit
+  rate limits and hide enforcing breakages.
+- When debugging video-mode panel flicker under adaptive colors or low-FPS transitions,
+  check HWC dumps, `GetSupportedBitClkRate` zero-rate handling, and idle-fallback props
+  (`vendor.display.idle_time`, `vendor.display.enable_allow_idle_fallback`) rather than
+  mutating SurfaceFlinger composition/WFD properties blindly.
 
 
 ---
@@ -307,31 +325,39 @@ Read `git -C TARGET config user.name` and `user.email` before committing. Use th
 user's intended configured identity; do not invent one or change global config.
 A work email is not inherently wrong if it is the user's chosen identity.
 
-Preserve authorship and source URLs for upstream work. Use technical commit messages
-that explain behavior and mechanism, with the repository's usual subsystem prefix.
-Retain human credit; do not add AI attribution trailers. Avoid marketing or claims
+Preserve authorship and source URLs for upstream work (upstream author first on `Author:`,
+the local maintainer as `Committer:`). Use technical commit messages that explain behavior
+and mechanism, with the repository's usual subsystem prefix (`<scope>: <subject>`), keeping
+every commit line within 72 characters. Retain human credit unless the user explicitly asks to
+omit credits on a given commit; never add AI attribution trailers. Avoid marketing or claims
 of inspiration. Name an upstream project when it supplies relevant provenance.
 
-Keep changes coherent and reviewable. Do not split, squash or rewrite existing
-history merely because a different presentation is preferred. Preserve Gerrit
-Change-Id when continuing the same review; adapt trailers to the actual destination.
-Use sign-offs according to the target's contribution policy and the user's authority
-rather than treating generated text as a substitute for that attestation.
+Follow top device-maintainer commit discipline (`LineageOS`, `danascape`, `AKoskovich`,
+`NullDebris`, `rbnj`): keep strictly one cohesive feature or subsystem per commit. Do not mix
+unrelated overlays, props, SELinux rules, and vendor blobs into a multi-file catch-all commit,
+and do not leave back-and-forth add/revert or iterative `device.mk` churn across commits when
+preparing clean branch history. Preserve Gerrit Change-Id when continuing the same review;
+adapt trailers to the actual destination. Use sign-offs according to the target's
+contribution policy and the user's authority rather than treating generated text as a
+substitute for that attestation.
 
 ## Remote operations
 
 Stay within the requested repositories and actions. A local fix does not by itself
 request publication or modification of upstream projects. Existing authorization
 persists; do not ask again for an action already clearly authorized. Verify the
-exact remote URL and branch before writing. Check the effective manifest when the
-published change is supposed to alter a ROM build.
+exact remote URL and branch before writing, and keep each org repository's GitHub
+default branch aligned with the manifest's tracked revision. Check the effective manifest
+when the published change is supposed to alter a ROM build.
 
 ## Requested history rewriting
 
-Record local and remote tips and `HEAD^{tree}`, create a backup, and work on an
-isolated branch. A history-only rewrite must preserve the final tree and authorship;
-functional changes need separate review. Do not discard entries as unused during
-an authorship-only cleanup.
+Record local and remote tips and `HEAD^{tree}`, work inside an isolated throwaway worktree
+(`/tmp/wt_*`) whenever a build may be reading the checked-out workspace, and assert
+`git diff --quiet <old_head> HEAD` before updating refs or pushing. A history-only rewrite
+must preserve the exact final tree (`OLD_TREE == NEW_TREE`) and original authorship; functional
+changes need separate review. Update local `HEAD` atomically via
+`git update-ref --no-deref HEAD <new> <old>` without mutating live build files.
 
 For an explicitly authorized published-history rewrite, use
 `git push --force-with-lease=refs/heads/BRANCH:REVIEWED_SHA`. A lease failure means
@@ -406,6 +432,158 @@ policy guarantees compatibility or hardware-backed attestation.
 
 ---
 
+<!-- references/performance-tuning.md -->
+
+# Performance, memory and power tuning
+
+Prefer established AOSP and Android Common Kernel (ACK) mechanisms over vendor hacks
+or copied property blocks. Measure frame pacing, PSI/swap pressure, thermals, and
+regressions on the target hardware before keeping any change.
+
+## 1. Upstream contracts over OEM hooks and duplicate props
+
+- **Cgroups / task placement:** Replace deprecated `writepid /dev/cpuset/... /dev/stune/...`
+  entries in `.rc` service definitions with AOSP `task_profiles` (e.g.,
+  `ProcessCapacityHigh`, `CameraServiceCapacity`, `HighPerformance`) backed by the
+  target's `task_profiles.json`.
+- **FUSE passthrough vs OEM shortcircuit patches:** On ACK kernels with
+  `persist.sys.fuse.passthrough.enable=true`, drop conflicting OEM FUSE shortcircuit or
+  scheduler-boost hooks instead of carrying both.
+- **Dalvik / ART properties:** Inherit the appropriate AOSP heap makefile (such as
+  `phone-xhdpi-6144-dalvik-heap.mk`) and set `dalvik.vm.dex2oat64.enabled=true` cleanly;
+  remove duplicate `dalvik.vm.heap*` overrides from `vendor.prop` when already
+  inherited from the product/framework layer.
+- **PinnerService (`config_defaultPinnerServiceFiles`):** Audit pinned paths against the
+  actual build outputs on target (`framework.jar`, `services.jar`, `updatable-media.jar`,
+  `libhwui.so`, active GPU/SDM libraries) and remove dead vendor `.oat` entries not built
+  on AOSP.
+- **RRO overlay partition order:** When vendor/ODM display or color-mode overlays must
+  override QSSI `/product` overlays, provide an explicit `/product/overlay/partition_order.xml`
+  (`system < system_ext < product < vendor < odm`) rather than relying on AOSP's default
+  precedence.
+- **CLO `perfconfigstore.xml` & PowerHAL ownership:** CLO-only feature toggles (such as
+  SilkyScrolls or learning-module overrides) in `perfconfigstore.xml` can suppress standard
+  AOSP/QCOM Power AIDL interaction and launch boosts; strip unsupported CLO overrides or
+  remove the legacy QTI `perfd` / `iop` stack when running `power-libperfmgr` or an OSS
+  PowerHAL. When adopting `power-libperfmgr`, wire `powerhint.json` nodes (CPU min/max,
+  KGSL powerlevels/`idle_timer`, `bw_hwmon`, `devfreq-l3`, `/dev/cpu_dma_latency`, UFS
+  `clkgate_enable`, `sde-crtc-0/early_wakeup`, `DOUBLE_TAP_TO_WAKE`, thermal `dex2oat`
+  caps), matching SELinux (`proc_sched`, `vendor_powerhal_prop`), and
+  `vendor.powerhal.init=1` on boot complete.
+- **Cross-partition property hygiene:** Keep `system.prop` and `vendor.prop` consistent
+  across major Android upgrades so stale bring-up flags (e.g., `persist.sys.force_sw_gles`,
+  outdated `ro.gfx.driver.*`, or conflicting `debug.stagefright.ccodec` versions) do not
+  remain alongside current `vendor.prop` settings.
+- **Scheduler / driver ABI alignment:** Match `kernel/sched/walt` (or EAS) and
+  coupled drivers (`ufs`, `bwmon`, `devfreq`) to the same platform generation; revert
+  incompatible out-of-tree boost hooks rather than leaving mismatched stubs.
+
+## 2. Graphics, SurfaceFlinger and display
+
+- **Vulkan UI & ANGLE:** Enabling `TARGET_USES_VULKAN := true` or shipping `ANGLE` can
+  eliminate UI frame skips on supported GPUs, but verify Vulkan driver stability across
+  apps and CTS/VTS before defaulting it on. Drop redundant vendor ANGLE flags when ANGLE
+  is already shipped in `/system`, and remove stub updatable GPU driver properties/APKs if
+  no driver implementation exists.
+- **Background blur & compositor bloat:** `ro.surface_flinger.supports_background_blur=0`
+  reduces GPU and compositor bandwidth pressure on mid-range GPUs; keep it `1` only where
+  frame-time headroom and power budget support it. Remove unnecessary OEM shader pre-warm
+  daemons (such as `occe_create`) when unused.
+- **Phase durations, idle timers & UI toggles:** On modern SurfaceFlinger targets, verify
+  `debug.sf.use_phase_offsets_as_durations=1`, `debug.sf.enable_gl_backpressure=1`,
+  `vendor.gralloc.disable_ubwc=0`, and panel-matched `set_idle_timer_ms` /
+  `set_touch_timer_ms` values against actual panel refresh behavior. Only expose
+  minimum-refresh-rate UI switches when HWC actually implements them, and set
+  `config_dozeAfterScreenOffByDefault=true` where doze must wait for screen-off transitions.
+- **Display cpuset isolation:** Only pin `/dev/cpuset/display/cpus` or `audio-app` /
+  `camera-daemon` masks when backed by trace evidence on that exact core topology.
+
+## 3. Memory, ZRAM, LMKD, ART and storage
+
+- **ART GC:** Enable `PRODUCT_ENABLE_UFFD_GC := true` when the target kernel supports
+  userfaultfd (`CONFIG_USERFAULTFD` and matching GKI/kernel capability).
+- **ZRAM and writeback:** Trace the single owner configuring zram (`fstab.zram*` vs
+  `init.qcom.post_boot.sh` / `init.kernel.post_boot.sh`, ensuring the script's skip prop
+  such as `ro.vendor.zram.swapon` matches the fstab property). Use `lz4` (or measured
+  algorithm), `vm/page-cluster=0` for low-latency single-page swap, disable
+  `zs_handle`/`zspage` `store_user` tracking if present, and evaluate
+  `zram_backingdev_size` writeback on flash wear vs memory retention.
+- **LMKD:** Tune `ro.lmk.kill_heaviest_task`, `ro.lmk.kill_timeout_ms`, and
+  `ro.lmk.swap_free_low_percentage` from PSI and app-relaunch telemetry rather than
+  blindly copying values across RAM tiers.
+- **Read-only partitions & Virtual A/B:** EROFS (`BOARD_*IMAGE_FILE_SYSTEM_TYPE := erofs`)
+  reduces image footprint and can improve read locality; verify kernel `CONFIG_EROFS_FS`,
+  drop ext4 mount flags (`barrier=1,discard`) and ext4 reserved-size includes
+  (`BoardConfigReservedSize.mk`), align AVB/OTA postinstall `FILESYSTEM_TYPE_*`, and
+  verify `ro.virtual_ab.compression.threads` / `merge_delay_seconds` behavior on target.
+
+## 4. Kernel config layering, boot speed and hardening
+
+- **Layered config fragments:** Compose `gki_defconfig` + SoC perf config + a minimal
+  device fragment (keeping device-specific peripheral drivers modular `=m` where GKI
+  requires it) rather than maintaining a forked monolithic defconfig. On older QCOM
+  targets, prefer replacing bloated shell post-boot scripts with a concise declarative
+  `init.power.rc` once node ownership is audited.
+- **Parallel module loading & boot-time I/O staging:** `androidboot.load_modules_parallel=true`
+  in `BOARD_BOOTCONFIG` speeds up first-stage ramdisk module init when module ordering and
+  dependencies in `modules.load*` are clean. Disabling UFS `clkscale_enable` with elevated
+  `dm-*` `read_ahead_kb` during early boot—then re-enabling clock scaling, lowering
+  `read_ahead_kb` (e.g., `512`), and running `lmkd.reinit` on `sys.boot_completed=1`—avoids
+  throttling critical boot I/O while bounding steady-state read-ahead. Also avoid duplicate
+  `swapon_all` triggers across `fstab.zram` and `fstab.${ro.boot.hardware}`.
+- **Uclamp / `dex2oat` / devfreq / IRQs:** Where `vendor_sched` or `cpuctl` exposes
+  `uclamp_min` and `dex2oat` group knobs, keep foreground/top-app above little-core
+  saturation only as measured, and bound background `dex2oat` ramp-up to prevent
+  thermal/battery spikes. On QCOM devfreq targets, verify `mem_latency` (`ratio_ceil`,
+  `polling_interval`, `wb_filter_ratio`/`wb_pct_thres`) and `compute` governors, and
+  when display/GPU IRQs are pinned manually, exclude them cleanly via
+  `msm_irqbalance.conf` `IGNORED_IRQ` (repeatable via `extract-files.py` `blob_fixup`)
+  only when backed by frame-jitter/affinity traces.
+- **Compiler, runtime hardening & `pstore`:** Prefer fixing Clang `-Werror` warnings, CFI
+  indirect-call callback signatures (e.g., `KOBJ_ATTR` callbacks matching `kobj_attribute`),
+  and deprecated kernel APIs (`xa_is_value`, `mmap_lock`, `wakeup_source`) while keeping
+  `LTO_CLANG`, `CFI_CLANG`, and `SHADOW_CALL_STACK` enabled. Configure
+  `pstore`/`ramoops` for crash logs, and check whether cmdline flags like
+  `qcom_dload_mode.download_mode=0` block firmware-assisted `pstore` capture on reset.
+
+## 5. Logging, daemons and Wi-Fi hygiene
+
+- Gate speaker-calibration/ETM diagnostic packages to `eng` instead of `userdebug` when
+  they add runtime overhead, restrict unintended modem logging init triggers via SELinux
+  property rules, and dial back noisy vendor runtime/NFC/audio debug logs
+  (`NFC_DEBUG_ENABLED=0`, `STNFC_FW_DEBUG_ENABLED=0`, `AUDIO_FEATURE_ENABLED_DYNAMIC_LOG=false`).
+- Remove legacy OEM background daemons, unused QTI perf/telemetry stacks
+  (`poweropt-service`, `qspmsvc`, `iop@2.0`, `servicetracker`, `liblearningmodule`,
+  `libprekill`, `irsc_util`, `ATFWD`), duplicate daemon triggers (such as disabling
+  `xtra-daemon` in `izat.conf` when `init` already manages it), and unbacked VINTF
+  entries (e.g., vendor `software` Codec2 when provided by system) only after verifying
+  no active HAL or property consumer depends on them.
+- In boot-time `/proc` or `/sys` tuning scripts (such as `/proc/irq/<n>/smp_affinity`),
+  `stat` the target node first (`[ -f ... ] && echo ...`) so an uncached dentry does not
+  cause shell `O_CREAT` to check write on a `0555` parent directory and trigger
+  `dac_override`. For dynamic hypervisor sysfs wakeup paths, wildcard the unit address in
+  `file_contexts` instead of hardcoding boot addresses in `genfs_contexts` so
+  `SuspendSepolicyTests` passes across reboots.
+- When vendor services hit `libminijail` syscall denials, add only the required syscall
+  to the matching `seccomp_policy/*.policy` rather than disabling seccomp; keep
+  `check_elf_files` enabled on prebuilt vendor libraries once dependencies resolve, and
+  watch for C++ object-size ABI drift (e.g., `ComponentStore`/`RefBase`) when pairing
+  older vendor Codec2/HAL binaries with newer AOSP shared libraries.
+- On QCOM `WCNSS_qcom_cfg.ini` and framework Wi-Fi overlays, validate Adaptive 11R roaming,
+  neighbor RSSI thresholds (`gNeighborLookupThreshold` and
+  `config_wifi_framework_wifi_score_*_rssi_threshold_*`), modulated DTIM (`gEnableModulatedDTIM`),
+  NUD tracking (`gEnableNUDTracking`), runtime PM (`gRuntimePM`), and MCC-to-SCC behavior
+  against actual AP roaming and suspend/resume stability rather than applying blanket Wi-Fi
+  tweaks.
+- For smooth 60 fps boot animation without main-thread decode hitching, pair
+  `AImageDecoder` cleanup (`AImageDecoder_delete`), asynchronous next-frame decode prefetch,
+  monotonic frame-deadline pacing, explicit `ANativeWindow_setFrameRate`, EGL high-priority
+  context selection (when `EGL_IMG_context_priority` is present), and `top-app`/urgent
+  priority while bounding early-boot background cpusets (`0-3`) in `early-boot`.
+
+
+---
+
 <!-- references/props-integrity.md -->
 
 # Build properties, process hooks and attestation
@@ -437,6 +615,22 @@ result to identify the failed layer. State what cannot be tested. Do not weaken
 SELinux, disable validation, or alter attestation paths as a speculative workaround.
 Scope experiments and cross-repository changes to the user's request and existing
 branch model; do not invent a universal integration or merge policy.
+
+## BuildFlavor, Kernel Host Hygiene and Storage Path Normalization
+
+- In `build/soong/scripts/gen_build_prop.py`, `BuildFlavor` is computed from `DeviceProduct`
+  before `PRODUCT_BUILD_PROP_OVERRIDES` runs `override_config`. Set `BuildFlavor` explicitly
+  alongside `DeviceProduct` in `PRODUCT_BUILD_PROP_OVERRIDES` when renaming a product so
+  `ro.build.flavor` matches `<DeviceProduct>-<variant>`.
+- Sanitize `/proc/version` builder identity (`KBUILD_BUILD_USER` / `KBUILD_BUILD_HOST`) in
+  the ROM kernel build task (`KERNEL_MAKE_FLAGS`) instead of editing kernel source trees;
+  avoid `@` handles or hostnames that flag automated scanner heuristics.
+- Check both `shouldBlockDirectoryFromTree` and `shouldHideDocument` / `isRestrictedPath` in
+  `ExternalStorageProvider` so paths pass through NFD normalization and
+  `DEFAULT_IGNORABLE_CODE_POINT` stripping (`CVE-2024-43093` ZWC / soft-hyphen bypasses).
+- When a device ships its OEM camera package (`com.nothing.camera` or equivalent), exclude
+  duplicate AOSP/custom camera packages (such as `Aperture`) via a product guard and align
+  `vendor.camera.aux.packagelist` rather than shipping two competing camera apps.
 
 
 ---
@@ -494,6 +688,26 @@ Measure frame timing on the target before claiming a performance improvement. Se
 app, compositor, wallpaper, thermal and input-path causes. A high refresh-rate setting
 or smooth-looking emulator recording is not proof of meeting device frame deadlines.
 If runtime inspection is unavailable, explain the static reasoning and remaining tests.
+
+## Dual Shade, Split QS and Lockscreen Smartspace
+
+- On AOSP/QSSI Android 17, Split/Dual Shade requires both
+  `com.android.systemui/scene_container` and `com.android.systemui/dual_shade` aconfig
+  flags. Dual Shade (`QuickSettingsShadeOverlay`) and Single Shade (`QSFragmentCompose` /
+  `QuickQuickSettings` / `QuickSettingsContent`) render separate Compose trees: wire
+  brightness visibility/position/style, accent fill, circular tile shape and spacing
+  through shared settings state so both modes match cleanly.
+- When adding constructor dependencies to SystemUI Compose ViewModels or controllers,
+  update every corresponding `*Kosmos.kt` factory fixture in `tests/` so SystemUI test
+  targets continue to compile.
+- Lockscreen `BcSmartspace` clock/date/weather cards depend on concrete Dagger bindings in
+  `SystemUIModule` (`KeyguardSmartspaceStartable` in `@IntoMap`, `BcSmartspaceConfigPlugin`,
+  `BcSmartspaceDataPlugin`, and DATE/WEATHER/DREAM/GLANCEABLE_HUB providers) as well as
+  flags and overlays. No-op stubs or missing bindings silently suppress clock-area weather.
+- Check wallpaper/home blur flag interactions (`app_compat_enable_blur_wallpaper_in_shell`
+  vs `com.android.launcher3/blurred_home_animation`) against real recents/swipe gestures
+  and HUD transitions (for example `ToNotificationsShadeTransition` `useMechanics` and HUN
+  dismiss commit ordering in `LauncherProxyService`).
 
 
 ---

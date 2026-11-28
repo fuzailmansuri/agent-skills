@@ -2,7 +2,8 @@
 name: rom-device-dev
 description: >-
   Develop and maintain Android ROM device trees, HAL integration, kernels, manifests,
-  and SELinux policy. Use for device bring-up, subsystem failures, cross-tree ports,
+  SELinux policy, and performance/memory/display tuning. Use for device bring-up,
+  subsystem failures, cross-tree ports, zram/LMKD/SurfaceFlinger/scheduler tuning,
   or SystemUI and framework changes that depend on device integration.
 ---
 
@@ -78,6 +79,7 @@ check the exact destination and use a pinned force-with-lease for an authorized 
 | Identity, credit, publishing and history | [git-conventions.md](references/git-conventions.md) |
 | Manifest selection and cross-repo changes | [repo-manifests.md](references/repo-manifests.md) |
 | Kernel, modules and device trees | [kernel-level-work.md](references/kernel-level-work.md) |
+| Performance, memory, display and scheduler tuning | [performance-tuning.md](references/performance-tuning.md) |
 | Build properties, KeyMint and attestation | [props-integrity.md](references/props-integrity.md) |
 | SystemUI and Launcher integration | [ui-ux-systemui.md](references/ui-ux-systemui.md) |
 | Private fork map and sync log | [upstreams-template.md](references/upstreams-template.md) |

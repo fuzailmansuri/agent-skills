@@ -50,6 +50,13 @@ and files.
 Prefer the existing local clone and bounded patch fetches for large repositories.
 Fetch missing objects only when needed and within the task's resource constraints.
 
+- When porting upstream QSSI/AOSP delta commits that touch multi-field C++ or Java state
+  (for example Bluetooth `CsTracker` or framework containers), compare local member
+  definitions before taking every hunk: preserve working local state resets while omitting
+  references to fields that only exist in unported feature series.
+- Do not run `git` history/am operations inside broken shallow promisor scratch clones with
+  stale locks; inspect diffs or clone with `--filter=blob:none --no-checkout` cleanly.
+
 ## 5. Credit
 
 `python3 scripts/credit.py O/R SHA [SHA...]` (or `--mirror`). Rules: `credit.md`. Keep the

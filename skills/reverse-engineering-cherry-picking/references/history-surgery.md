@@ -77,8 +77,18 @@ lines) hides authorship and shows nothing a reviewer can read. Split it:
    Review authorship and provenance as well as content. A static preflight scan does
    not replace this equality check.
 
-Do the work in a throwaway `git worktree` on a new branch so a running build in the main
-checkout is untouched; the user later runs `git reset --hard <remote>/<branch>` themselves.
+Do the work in a throwaway detached `git worktree` (creating the worktree directory first
+before running `git commit` inside it) so a running build in the main checkout is untouched;
+once `git diff --quiet <old_head> HEAD` passes, push with
+`git push --force-with-lease=refs/heads/BRANCH:REVIEWED_SHA` and promote local `HEAD` cleanly
+with `git update-ref --no-deref HEAD <new_sha> <old_sha>`.
+
+For device-tree cleanups modeled on experienced maintainers (`danascape`, `AKoskovich`,
+`NullDebris`, `rbnj`), eliminate intermediate add/delete file churn (for example imported
+configs or shim trees deleted in a later commit), split multi-subsystem catch-all commits into
+single-purpose `<device>: <scope>: <subject>` commits, and assign external `Author:` headers
+first wherever commits originate upstream or from collaborator trees. Keep every commit
+message line within 72 characters.
 
 ## 6. More traps
 - **Shallow clones:** commits at the shallow boundary cannot be rewritten (the branch would be

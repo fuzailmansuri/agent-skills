@@ -28,6 +28,10 @@ returns 404; compare trees (`vendor-tree-diff.py`) or patches instead.
 - List: `https://HOST/api/v4/projects/GROUP%2FPROJECT/repository/commits?ref_name=BR&path=P`.
 - Raw file: `https://HOST/GROUP/PROJECT/-/raw/REF/PATH`.
 - CLO kernel and vendor trees: `git.codelinaro.org/clo/la/...`. Use tags matching our base (`LA.VENDOR...`).
+- If `git.codelinaro.org` times out on the build host during a QSSI/CLO tag sync, verify
+  whether a trusted CLO-tracking ROM mirror on GitHub merged the exact target tag; fetch the
+  merge commit and inspect its pure upstream parent (`FETCH_HEAD^2`) and file diff before
+  merging cleanly rather than blindly re-merging fork history (`FETCH_HEAD`).
 - gitlab.com sometimes times out; retry before concluding anything.
 
 ## googlesource (android, chromium, kernel/common)

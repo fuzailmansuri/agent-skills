@@ -196,6 +196,13 @@ and files.
 Prefer the existing local clone and bounded patch fetches for large repositories.
 Fetch missing objects only when needed and within the task's resource constraints.
 
+- When porting upstream QSSI/AOSP delta commits that touch multi-field C++ or Java state
+  (for example Bluetooth `CsTracker` or framework containers), compare local member
+  definitions before taking every hunk: preserve working local state resets while omitting
+  references to fields that only exist in unported feature series.
+- Do not run `git` history/am operations inside broken shallow promisor scratch clones with
+  stale locks; inspect diffs or clone with `--filter=blob:none --no-checkout` cleanly.
+
 ## 5. Credit
 
 `python3 scripts/credit.py O/R SHA [SHA...]` (or `--mirror`). Rules: `credit.md`. Keep the
@@ -207,26 +214,6 @@ upstream subject when the change is the same; later syncs then recognise it as a
 - Re-read `git show` for every new commit: identity, credit, message style.
 - When publication is authorized, push in the actual dependency order and verify remote tips.
 - If the source is a tracked upstream, add a sync-log entry in the device skill.
-
-
----
-
-<!-- references/credit-policy.md -->
-
-# Credit policy for this repo (applies to every skill)
-
-1. **Forked / vendored third-party skills keep FULL original credit.** The fork stays as
-   close to verbatim as practical; a `CREDITS.md` in the skill folder and an entry in the
-   repo README name the original project, its authors and their URL. Nothing about the
-   original text that constitutes the credit is ever trimmed.
-2. **Borrowed ideas get cited.** Any method, script or reference page adapted from another
-   maintainer cites the source (URL, commit SHA) where the borrow is non-trivial.
-3. **Personal names stay out.** Commit trailer examples use placeholders; the user's real
-   identity is their `git config`. Real device data (fork maps, sync logs) is gitignored
-   under `_personal/`.
-4. **No AI attribution trailers** in commits anywhere — human co-authors only.
-5. **Our own skills are the author's work.** If someone forks this repo, per (1) they keep
-   our credit in the same way.
 
 
 ---
@@ -292,6 +279,26 @@ first; identity normalization and trailer additions are message-only (final tree
 byte-identical); consolidation of loose commits is done by squash, only on adjacent commits;
 net-zero pairs are deleted after patch-level verification; force-pushing is an explicit
 authorization; do not repeatedly request permission already given.
+
+
+---
+
+<!-- references/credit-policy.md -->
+
+# Credit policy for this repo (applies to every skill)
+
+1. **Forked / vendored third-party skills keep FULL original credit.** The fork stays as
+   close to verbatim as practical; a `CREDITS.md` in the skill folder and an entry in the
+   repo README name the original project, its authors and their URL. Nothing about the
+   original text that constitutes the credit is ever trimmed.
+2. **Borrowed ideas get cited.** Any method, script or reference page adapted from another
+   maintainer cites the source (URL, commit SHA) where the borrow is non-trivial.
+3. **Personal names stay out.** Commit trailer examples use placeholders; the user's real
+   identity is their `git config`. Real device data (fork maps, sync logs) is gitignored
+   under `_personal/`.
+4. **No AI attribution trailers** in commits anywhere — human co-authors only.
+5. **Our own skills are the author's work.** If someone forks this repo, per (1) they keep
+   our credit in the same way.
 
 
 ---
@@ -377,8 +384,18 @@ lines) hides authorship and shows nothing a reviewer can read. Split it:
    Review authorship and provenance as well as content. A static preflight scan does
    not replace this equality check.
 
-Do the work in a throwaway `git worktree` on a new branch so a running build in the main
-checkout is untouched; the user later runs `git reset --hard <remote>/<branch>` themselves.
+Do the work in a throwaway detached `git worktree` (creating the worktree directory first
+before running `git commit` inside it) so a running build in the main checkout is untouched;
+once `git diff --quiet <old_head> HEAD` passes, push with
+`git push --force-with-lease=refs/heads/BRANCH:REVIEWED_SHA` and promote local `HEAD` cleanly
+with `git update-ref --no-deref HEAD <new_sha> <old_sha>`.
+
+For device-tree cleanups modeled on experienced maintainers (`danascape`, `AKoskovich`,
+`NullDebris`, `rbnj`), eliminate intermediate add/delete file churn (for example imported
+configs or shim trees deleted in a later commit), split multi-subsystem catch-all commits into
+single-purpose `<device>: <scope>: <subject>` commits, and assign external `Author:` headers
+first wherever commits originate upstream or from collaborator trees. Keep every commit
+message line within 72 characters.
 
 ## 6. More traps
 - **Shallow clones:** commits at the shallow boundary cannot be rewritten (the branch would be
@@ -610,6 +627,10 @@ returns 404; compare trees (`vendor-tree-diff.py`) or patches instead.
 - List: `https://HOST/api/v4/projects/GROUP%2FPROJECT/repository/commits?ref_name=BR&path=P`.
 - Raw file: `https://HOST/GROUP/PROJECT/-/raw/REF/PATH`.
 - CLO kernel and vendor trees: `git.codelinaro.org/clo/la/...`. Use tags matching our base (`LA.VENDOR...`).
+- If `git.codelinaro.org` times out on the build host during a QSSI/CLO tag sync, verify
+  whether a trusted CLO-tracking ROM mirror on GitHub merged the exact target tag; fetch the
+  merge commit and inspect its pure upstream parent (`FETCH_HEAD^2`) and file diff before
+  merging cleanly rather than blindly re-merging fork history (`FETCH_HEAD`).
 - gitlab.com sometimes times out; retry before concluding anything.
 
 ## googlesource (android, chromium, kernel/common)

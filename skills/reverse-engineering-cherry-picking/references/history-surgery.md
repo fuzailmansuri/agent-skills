@@ -99,5 +99,15 @@ message line within 72 characters.
 - **Global identity leaking.** A machine-wide `user.name` that belongs to someone else turns
   into wrong authorship across a whole session. Set `user.name`/`user.email` per repo before
   the first commit, and census authors after the work (`git log --format='%an <%ae>'`).
+- **Deleting commits:** confirm their function is not needed or exists elsewhere first;
+  keep the user's own lines from a mixed commit as a separate commit.
+- **Beyond tree equality:** check final newlines, keep existing source notes in other
+  people's messages, leave upstream base commits untouched, and do not reorder across
+  an upstream merge (put fixes after it). Scan new commits for keys before pushing.
+- **After a push,** do not amend; follow up with a new commit. A force-push that undoes
+  your own earlier push is still a rewrite and needs authorization.
+- **Publishing from a shallow checkout to a new remote:** push a parentless snapshot
+  commit that cites the upstream SHA, with the feature commit on top, instead of
+  unshallowing a huge tree or pushing unrelated fork history.
 - Re-authoring is for work that is solely the user's. Verbatim ports of someone else's code
   keep that author (see `credit.md`).

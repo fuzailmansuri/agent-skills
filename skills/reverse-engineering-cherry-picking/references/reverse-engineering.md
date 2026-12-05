@@ -43,6 +43,12 @@ Confirm the fetch succeeded before interpreting its output as an artifact.
    runtime trace when the question requires execution evidence and the target is
    authorized; attachment can affect timing and service behavior.
 
+A blob that ships, starts and has policy can still do nothing when the stock
+framework fed its inputs. For each property, socket or binder it reads, find the
+writer in the stock dump (`grep -rla`, then `dexdump`/JADX); "present" is not "fed".
+Encrypted OEM configs may be readable with a key constant from the consuming binary;
+use that for analysis only, not redistribution.
+
 For example, a lights service containing a persistent calibration path and LED node
 suggests a calibration flow. Confirm reads/writes and call paths before claiming
 that the service supports a camera fill-light mode or that an OSS replacement lacks it.
@@ -53,6 +59,11 @@ Inspect declarations/resources with `aapt2` or equivalent, and code with JADX/sm
 when available. Match the APK/framework revision and dependencies. Treat decompiled
 code as a reconstruction with possible missing or misleading constructs. Trace
 permissions, Binder calls, settings and actual process selection at the target.
+When apktool is too old, `aapt2 dump xmltree --file res/xml/<f>.xml` and `aapt2 dump
+resources` recover XML. A resource table no tool decodes is a tooling limit; fall
+back to DEX strings or overlay APKs. To find feature gates, grep DEX strings
+(`unzip -p app.apk 'classes*.dex' | strings`) for props, providers and config classes.
+A blob hash that differs from stock may be an intended extraction fixup.
 
 ## Kernel, init and policy
 

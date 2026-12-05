@@ -152,6 +152,7 @@ Rules of thumb:
 - Prefer sources on the same Android version and CLO tag (LineageOS device/HAL repos, AOSPA,
   CLO-based ROMs). Verify every external framework/vendor dependency against the
   actual target; a shared Android version does not guarantee the same APIs.
+- When the user names a sibling tree, read the local checkout before a GitHub mirror.
 - Search by path first (`gh api 'repos/O/R/commits?sha=BR&path=P&per_page=30'`), then by subject.
   GitHub commit search covers default branches only.
 
@@ -169,6 +170,10 @@ Rules of thumb:
    the pick.
 4. Check for version skew: API level, AIDL/HIDL version, renamed modules, moved files,
    Kotlin/Java mix.
+5. Across ROM families, map ROM-specific package names and paths, and check what the
+   target base already ships.
+6. Check runtime paths the compile cannot: permissions, user IDs (no `USER_ALL`
+   observers without the cross-user permission), process and domain.
 
 ## 3. Fetch and trial
 
@@ -200,6 +205,11 @@ Fetch missing objects only when needed and within the task's resource constraint
   (for example Bluetooth `CsTracker` or framework containers), compare local member
   definitions before taking every hunk: preserve working local state resets while omitting
   references to fields that only exist in unported feature series.
+- A whole-file copy reverts the target's own newer commits on that file. Diff the
+  file's target history first and name anything replaced before publishing.
+- When porting a daemon or tuning from another device, replace every value with one
+  traced to this device's stock (nodes, thresholds, tables) and cite each source in the
+  message. Keep one writer per node; drop paths for hardware the device lacks.
 - Do not run `git` history/am operations inside broken shallow promisor scratch clones with
   stale locks; inspect diffs or clone with `--filter=blob:none --no-checkout` cleanly.
 
@@ -236,6 +246,15 @@ below).
 The committer is always the user's identity. `python3 scripts/credit.py O/R SHA...` prints
 the author, the footer and the command. `vendor-api-commit.py` takes `--author` and
 `--co-author` for vendor commits.
+
+Author and committer are separate fields. When the user names one, ask about the other
+rather than assuming; set them per command (`GIT_AUTHOR_*` / `GIT_COMMITTER_*`), not by
+changing config. Check with `git log -1 --format='%an <%ae> / %cn <%ce>'`. When credit
+is ambiguous (a ported daemon, a squash with a colleague's work), ask.
+
+Commit dates do not show who wrote something after a rebase: a fork's copy can look
+older than the original. Match added lines, weigh the earliest upstream-of-record copy,
+and search all of the user's repositories before reassigning authorship.
 
 Keep the upstream subject when it still describes the change, and preserve source
 SHAs/URLs. Subject matches aid discovery but do not prove equivalence; compare the
@@ -406,6 +425,16 @@ message line within 72 characters.
 - **Global identity leaking.** A machine-wide `user.name` that belongs to someone else turns
   into wrong authorship across a whole session. Set `user.name`/`user.email` per repo before
   the first commit, and census authors after the work (`git log --format='%an <%ae>'`).
+- **Deleting commits:** confirm their function is not needed or exists elsewhere first;
+  keep the user's own lines from a mixed commit as a separate commit.
+- **Beyond tree equality:** check final newlines, keep existing source notes in other
+  people's messages, leave upstream base commits untouched, and do not reorder across
+  an upstream merge (put fixes after it). Scan new commits for keys before pushing.
+- **After a push,** do not amend; follow up with a new commit. A force-push that undoes
+  your own earlier push is still a rewrite and needs authorization.
+- **Publishing from a shallow checkout to a new remote:** push a parentless snapshot
+  commit that cites the upstream SHA, with the feature commit on top, instead of
+  unshallowing a huge tree or pushing unrelated fork history.
 - Re-authoring is for work that is solely the user's. Verbatim ports of someone else's code
   keep that author (see `credit.md`).
 
@@ -584,6 +613,12 @@ Confirm the fetch succeeded before interpreting its output as an artifact.
    runtime trace when the question requires execution evidence and the target is
    authorized; attachment can affect timing and service behavior.
 
+A blob that ships, starts and has policy can still do nothing when the stock
+framework fed its inputs. For each property, socket or binder it reads, find the
+writer in the stock dump (`grep -rla`, then `dexdump`/JADX); "present" is not "fed".
+Encrypted OEM configs may be readable with a key constant from the consuming binary;
+use that for analysis only, not redistribution.
+
 For example, a lights service containing a persistent calibration path and LED node
 suggests a calibration flow. Confirm reads/writes and call paths before claiming
 that the service supports a camera fill-light mode or that an OSS replacement lacks it.
@@ -594,6 +629,11 @@ Inspect declarations/resources with `aapt2` or equivalent, and code with JADX/sm
 when available. Match the APK/framework revision and dependencies. Treat decompiled
 code as a reconstruction with possible missing or misleading constructs. Trace
 permissions, Binder calls, settings and actual process selection at the target.
+When apktool is too old, `aapt2 dump xmltree --file res/xml/<f>.xml` and `aapt2 dump
+resources` recover XML. A resource table no tool decodes is a tooling limit; fall
+back to DEX strings or overlay APKs. To find feature gates, grep DEX strings
+(`unzip -p app.apk 'classes*.dex' | strings`) for props, providers and config classes.
+A blob hash that differs from stock may be an intended extraction fixup.
 
 ## Kernel, init and policy
 

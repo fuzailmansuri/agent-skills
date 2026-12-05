@@ -15,6 +15,15 @@ The committer is always the user's identity. `python3 scripts/credit.py O/R SHA.
 the author, the footer and the command. `vendor-api-commit.py` takes `--author` and
 `--co-author` for vendor commits.
 
+Author and committer are separate fields. When the user names one, ask about the other
+rather than assuming; set them per command (`GIT_AUTHOR_*` / `GIT_COMMITTER_*`), not by
+changing config. Check with `git log -1 --format='%an <%ae> / %cn <%ce>'`. When credit
+is ambiguous (a ported daemon, a squash with a colleague's work), ask.
+
+Commit dates do not show who wrote something after a rebase: a fork's copy can look
+older than the original. Match added lines, weigh the earliest upstream-of-record copy,
+and search all of the user's repositories before reassigning authorship.
+
 Keep the upstream subject when it still describes the change, and preserve source
 SHAs/URLs. Subject matches aid discovery but do not prove equivalence; compare the
 actual content, including later reverts and adaptations.

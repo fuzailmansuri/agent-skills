@@ -6,6 +6,7 @@
 - Prefer sources on the same Android version and CLO tag (LineageOS device/HAL repos, AOSPA,
   CLO-based ROMs). Verify every external framework/vendor dependency against the
   actual target; a shared Android version does not guarantee the same APIs.
+- When the user names a sibling tree, read the local checkout before a GitHub mirror.
 - Search by path first (`gh api 'repos/O/R/commits?sha=BR&path=P&per_page=30'`), then by subject.
   GitHub commit search covers default branches only.
 
@@ -23,6 +24,10 @@
    the pick.
 4. Check for version skew: API level, AIDL/HIDL version, renamed modules, moved files,
    Kotlin/Java mix.
+5. Across ROM families, map ROM-specific package names and paths, and check what the
+   target base already ships.
+6. Check runtime paths the compile cannot: permissions, user IDs (no `USER_ALL`
+   observers without the cross-user permission), process and domain.
 
 ## 3. Fetch and trial
 
@@ -54,6 +59,11 @@ Fetch missing objects only when needed and within the task's resource constraint
   (for example Bluetooth `CsTracker` or framework containers), compare local member
   definitions before taking every hunk: preserve working local state resets while omitting
   references to fields that only exist in unported feature series.
+- A whole-file copy reverts the target's own newer commits on that file. Diff the
+  file's target history first and name anything replaced before publishing.
+- When porting a daemon or tuning from another device, replace every value with one
+  traced to this device's stock (nodes, thresholds, tables) and cite each source in the
+  message. Keep one writer per node; drop paths for hardware the device lacks.
 - Do not run `git` history/am operations inside broken shallow promisor scratch clones with
   stale locks; inspect diffs or clone with `--filter=blob:none --no-checkout` cleanly.
 

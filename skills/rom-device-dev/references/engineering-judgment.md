@@ -11,6 +11,9 @@ configuration. A declaration alone does not establish that the code is built,
 loaded, selected or executed. A stock implementation from another release may
 explain an interface without describing this release's behavior.
 
+Saved notes and earlier summaries are hints that go stale; check base, release
+config and paths against the checkout before reasoning from them.
+
 Use these distinctions when they affect the conclusion:
 
 - **Observed:** a file at a pinned revision defines a symbol; a captured log shows

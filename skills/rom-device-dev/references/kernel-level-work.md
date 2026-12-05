@@ -38,6 +38,9 @@ target. Remove competing writers only after proving their execution order and ro
 Read the driver's bindings and the shipped DTB/DTBO selection. Verify compatibles,
 resources, interrupts, clocks, regulators and overlays at the target revision.
 Source labels do not prove which nodes landed in the running device tree.
+Prebuilt `.dtb` files are often several blobs concatenated, and `dtc` decodes only the
+first. Split on the FDT magic and pick the board by `model`/`compatible` before
+calling a property absent. Write decompiled output outside the tree.
 
 Use `/proc/device-tree` or `/sys/firmware/devicetree/base` when available; properties
 can be binary or NUL-terminated. Read through a suitable decoder, not assumptions

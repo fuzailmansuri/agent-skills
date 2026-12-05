@@ -11,6 +11,14 @@ projects that differ from upstream; avoid inventing a separate branch across eve
 repository for a change affecting only one component. Isolate work from a running
 build or unrelated local modifications.
 
+A repo checkout may be a detached snapshot with no shared history with the remote
+branch. Fetch and test `git merge-base --is-ancestor` before pushing; replay commits
+onto the remote tip instead of forcing. Commits on a detached HEAD are easy to lose on
+`repo sync`; branch or push them. When moving to a newer vendor tag, merge the
+actual release tag per repository, not older manifest pins, and sanity-check a
+"nothing to update" result. On metadata or remote mismatches, prefer a fresh
+checkout to force-remapping, and save local edits as patches before deleting a tree.
+
 Prefer existing source and bounded commit/file fetches. The cherry-picking skill's
 `fetch-patch.py` supports authenticated GitHub requests and trial application in a
 worktree. A raw `git apply --check` checks applicability to the selected working

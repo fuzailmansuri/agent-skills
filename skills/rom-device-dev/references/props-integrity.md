@@ -22,6 +22,12 @@ fingerprint or hiding root does not create trusted signing or guarantee a verdic
 Preserve accurate firmware and security-patch provenance. Do not change reported
 patch levels just to suppress an error without establishing the underlying mismatch.
 
+For integrity-detector findings, separate what a `user` build with release keys
+fixes from what could only be faked; do not fake hardware attestation. Identity
+spoofing (model, manufacturer) can break vendor HALs that read those props. Change one
+prop at a time; scope a fix to the affected processes, preferring a linked shim over
+`LD_PRELOAD`, which can require policy that a neverallow forbids.
+
 Use observed logs and, when available, the actual attestation or compatibility test
 result to identify the failed layer. State what cannot be tested. Do not weaken
 SELinux, disable validation, or alter attestation paths as a speculative workaround.

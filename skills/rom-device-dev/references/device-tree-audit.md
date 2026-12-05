@@ -51,6 +51,40 @@ Use `preflight.py` for selected static errors, then review its limits and the ra
 diff. Validate compilation, boot, regressions and performance separately when the
 necessary environment and task authorization are available.
 
+## Build configuration
+
+- Product config is evaluated before `BoardConfig.mk`. A variable guarding
+  `PRODUCT_*` or read by a common product makefile belongs in product config. When a
+  guard seems ignored, print its value at the include site with a temporary
+  `$(warning ...)` and look for a second include path; verify with `get_build_var`
+  and the VINTF manifests in target-files.
+- Product-partition props override system props of the same key; set the one that wins.
+  `PRODUCT_*_PROPERTIES` values cannot contain spaces. `PRODUCT_COPY_FILES` keeps the
+  first rule for a destination.
+- Keep ROM-specific logic in the device or product layer, not shared vendor config.
+- When moving a tree to another ROM base, confirm every prop and init override has a
+  reader or producer there; base-specific props silently do nothing elsewhere.
+
+## Blobs and prebuilts
+
+- Take an app and its HAL/driver blobs from the same firmware build, and prebuilt
+  platform apps from a dump matching the ROM's platform build ID, with their
+  privapp-permission and sysconfig XMLs. Verify hashes against the stock dump, not
+  version labels in commit messages; when the extraction source changes release,
+  compare hashes, not just package names.
+- After updating part of a blob set, resolve every undefined symbol of the updated
+  libraries and their other consumers against the built image (`blob-intel.py` is a
+  start). File presence is not enough.
+- Soong `shared_libs` on a prebuilt does not add `DT_NEEDED`. Attach shims with an
+  extraction fixup (`--add-needed`) and confirm with `readelf -d`. A new default
+  argument changes the mangled symbol.
+- `extract-files.py --regenerate_makefiles` overwrites hand edits. Regenerate into a
+  scratch copy and apply only the intended diff. `setup-makefiles.py` may only wrap it;
+  run it as an executable.
+- A blob that differs from stock may be deliberate; check fixups before restoring it.
+  When a vendor app hides features, diff its feature props against stock firmware of
+  the same app version. Trace consumers before calling a vendor app bloat.
+
 ## Android 17 SELinux and Video-Mode Display Pitfalls
 
 - Apps targeting SDK <= 36 run in versioned domains such as `priv_app_36` and
@@ -62,6 +96,9 @@ necessary environment and task authorization are available.
   denials (such as QSPM HAL client access or allowed `service_manager find` services) and
   verify under SELinux enforcing (`user` build) because `permissive` logs often hit audit
   rate limits and hide enforcing breakages.
+- A release flag can move an API onto a new system service. Apps in a custom domain
+  with a curated service list then get a null binder; add the specific rule the AVC
+  and flag justify instead of null-guarding one caller.
 - When debugging video-mode panel flicker under adaptive colors or low-FPS transitions,
   check HWC dumps, `GetSupportedBitClkRate` zero-rate handling, and idle-fallback props
   (`vendor.display.idle_time`, `vendor.display.enable_allow_idle_fallback`) rather than

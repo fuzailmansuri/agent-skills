@@ -75,7 +75,7 @@ check the exact destination and use a pinned force-with-lease for an authorized 
 | Task | Read |
 |---|---|
 | Evidence, uncertainty, root-cause reasoning | [engineering-judgment.md](references/engineering-judgment.md) |
-| Device/HAL audit and sibling-device comparison | [device-tree-audit.md](references/device-tree-audit.md) |
+| Device/HAL audit, build config, blobs and prebuilts | [device-tree-audit.md](references/device-tree-audit.md) |
 | First-boot or subsystem failure; is the fix on the device | [first-boot-debugging.md](references/first-boot-debugging.md) |
 | Builds, signing and what a build contains | [build-verification.md](references/build-verification.md) |
 | Identity, credit, publishing and history | [git-conventions.md](references/git-conventions.md) |
@@ -236,6 +236,40 @@ Use `preflight.py` for selected static errors, then review its limits and the ra
 diff. Validate compilation, boot, regressions and performance separately when the
 necessary environment and task authorization are available.
 
+## Build configuration
+
+- Product config is evaluated before `BoardConfig.mk`. A variable guarding
+  `PRODUCT_*` or read by a common product makefile belongs in product config. When a
+  guard seems ignored, print its value at the include site with a temporary
+  `$(warning ...)` and look for a second include path; verify with `get_build_var`
+  and the VINTF manifests in target-files.
+- Product-partition props override system props of the same key; set the one that wins.
+  `PRODUCT_*_PROPERTIES` values cannot contain spaces. `PRODUCT_COPY_FILES` keeps the
+  first rule for a destination.
+- Keep ROM-specific logic in the device or product layer, not shared vendor config.
+- When moving a tree to another ROM base, confirm every prop and init override has a
+  reader or producer there; base-specific props silently do nothing elsewhere.
+
+## Blobs and prebuilts
+
+- Take an app and its HAL/driver blobs from the same firmware build, and prebuilt
+  platform apps from a dump matching the ROM's platform build ID, with their
+  privapp-permission and sysconfig XMLs. Verify hashes against the stock dump, not
+  version labels in commit messages; when the extraction source changes release,
+  compare hashes, not just package names.
+- After updating part of a blob set, resolve every undefined symbol of the updated
+  libraries and their other consumers against the built image (`blob-intel.py` is a
+  start). File presence is not enough.
+- Soong `shared_libs` on a prebuilt does not add `DT_NEEDED`. Attach shims with an
+  extraction fixup (`--add-needed`) and confirm with `readelf -d`. A new default
+  argument changes the mangled symbol.
+- `extract-files.py --regenerate_makefiles` overwrites hand edits. Regenerate into a
+  scratch copy and apply only the intended diff. `setup-makefiles.py` may only wrap it;
+  run it as an executable.
+- A blob that differs from stock may be deliberate; check fixups before restoring it.
+  When a vendor app hides features, diff its feature props against stock firmware of
+  the same app version. Trace consumers before calling a vendor app bloat.
+
 ## Android 17 SELinux and Video-Mode Display Pitfalls
 
 - Apps targeting SDK <= 36 run in versioned domains such as `priv_app_36` and
@@ -247,6 +281,9 @@ necessary environment and task authorization are available.
   denials (such as QSPM HAL client access or allowed `service_manager find` services) and
   verify under SELinux enforcing (`user` build) because `permissive` logs often hit audit
   rate limits and hide enforcing breakages.
+- A release flag can move an API onto a new system service. Apps in a custom domain
+  with a curated service list then get a null binder; add the specific rule the AVC
+  and flag justify instead of null-guarding one caller.
 - When debugging video-mode panel flicker under adaptive colors or low-FPS transitions,
   check HWC dumps, `GetSupportedBitClkRate` zero-rate handling, and idle-fallback props
   (`vendor.display.idle_time`, `vendor.display.enable_allow_idle_fallback`) rather than
@@ -269,6 +306,9 @@ symptom. Read the actual implementation and its callers, build selection and
 configuration. A declaration alone does not establish that the code is built,
 loaded, selected or executed. A stock implementation from another release may
 explain an interface without describing this release's behavior.
+
+Saved notes and earlier summaries are hints that go stale; check base, release
+config and paths against the checkout before reasoning from them.
 
 Use these distinctions when they affect the conclusion:
 
@@ -524,6 +564,9 @@ target. Remove competing writers only after proving their execution order and ro
 Read the driver's bindings and the shipped DTB/DTBO selection. Verify compatibles,
 resources, interrupts, clocks, regulators and overlays at the target revision.
 Source labels do not prove which nodes landed in the running device tree.
+Prebuilt `.dtb` files are often several blobs concatenated, and `dtc` decodes only the
+first. Split on the FDT magic and pick the board by `model`/`compatible` before
+calling a property absent. Write decompiled output outside the tree.
 
 Use `/proc/device-tree` or `/sys/firmware/devicetree/base` when available; properties
 can be binary or NUL-terminated. Read through a suitable decoder, not assumptions
@@ -722,6 +765,12 @@ fingerprint or hiding root does not create trusted signing or guarantee a verdic
 Preserve accurate firmware and security-patch provenance. Do not change reported
 patch levels just to suppress an error without establishing the underlying mismatch.
 
+For integrity-detector findings, separate what a `user` build with release keys
+fixes from what could only be faked; do not fake hardware attestation. Identity
+spoofing (model, manufacturer) can break vendor HALs that read those props. Change one
+prop at a time; scope a fix to the affected processes, preferring a linked shim over
+`LD_PRELOAD`, which can require policy that a neverallow forbids.
+
 Use observed logs and, when available, the actual attestation or compatibility test
 result to identify the failed layer. State what cannot be tested. Do not weaken
 SELinux, disable validation, or alter attestation paths as a speculative workaround.
@@ -761,6 +810,14 @@ Keep each component in its existing repository and branch model. Localize the
 projects that differ from upstream; avoid inventing a separate branch across every
 repository for a change affecting only one component. Isolate work from a running
 build or unrelated local modifications.
+
+A repo checkout may be a detached snapshot with no shared history with the remote
+branch. Fetch and test `git merge-base --is-ancestor` before pushing; replay commits
+onto the remote tip instead of forcing. Commits on a detached HEAD are easy to lose on
+`repo sync`; branch or push them. When moving to a newer vendor tag, merge the
+actual release tag per repository, not older manifest pins, and sanity-check a
+"nothing to update" result. On metadata or remote mismatches, prefer a fresh
+checkout to force-remapping, and save local edits as patches before deleting a tree.
 
 Prefer existing source and bounded commit/file fetches. The cherry-picking skill's
 `fetch-patch.py` supports authenticated GitHub requests and trial application in a

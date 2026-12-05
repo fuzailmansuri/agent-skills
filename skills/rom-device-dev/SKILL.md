@@ -74,7 +74,7 @@ check the exact destination and use a pinned force-with-lease for an authorized 
 | Task | Read |
 |---|---|
 | Evidence, uncertainty, root-cause reasoning | [engineering-judgment.md](references/engineering-judgment.md) |
-| Device/HAL audit and sibling-device comparison | [device-tree-audit.md](references/device-tree-audit.md) |
+| Device/HAL audit, build config, blobs and prebuilts | [device-tree-audit.md](references/device-tree-audit.md) |
 | First-boot or subsystem failure; is the fix on the device | [first-boot-debugging.md](references/first-boot-debugging.md) |
 | Builds, signing and what a build contains | [build-verification.md](references/build-verification.md) |
 | Identity, credit, publishing and history | [git-conventions.md](references/git-conventions.md) |

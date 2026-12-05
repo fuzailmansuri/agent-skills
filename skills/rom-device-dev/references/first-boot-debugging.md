@@ -5,6 +5,10 @@
 Select the device explicitly when more than one is connected. On a host use `adb`;
 in Termux use local commands only when that phone is the target. Root availability
 and readable log buffers vary. A permission error is missing evidence, not no errors.
+The adb shell is not root on user builds: an empty `ls` or `getprop` there proves
+nothing; compare with the blob list and prop files. adb may run through a tunnelled
+server (`ADB_SERVER_SOCKET`); "connection refused" then means the tunnel is down, so
+check the environment before reporting that no device exists.
 
 Capture logs before clearing buffers or restarting services:
 
@@ -19,6 +23,14 @@ Record firmware, build fingerprint, kernel release, slot and reproduction steps.
 Reproduce once with timestamps and collect the relevant subsequent logs. Inspect
 pstore/ramoops and tombstones when a crash or reboot is involved. Redact sensitive
 logs before publishing; keep raw captures local.
+
+## Confirm the device runs the fix
+
+Before diagnosing "still broken", prove the change is installed. `ro.build.date` is
+when the build started. Compare the installed APK or file hash with the `out/` copy
+and with commit times, and inspect the installed artifact itself (for example
+`aapt2 dump xmltree` on the pulled APK). A log captured before the fix was built
+cannot judge the fix. Report status per layer: in source, compiled, on the device.
 
 ## Trace the failing path
 
@@ -72,3 +84,10 @@ Repeat the same reproduction and check the predicted evidence. Include a nearby
 regression scenario such as service restart, suspend/resume or cancellation when
 relevant. State whether the fix was only reviewed, compiled, flashed or exercised;
 never substitute a static preflight result for those stages.
+
+Native HAL tests can run without flashing: push the test binary and any interface
+libraries it needs to `/data/local/tmp`, run with `LD_LIBRARY_PATH`, then delete them.
+
+Restore everything changed for testing (props, settings, mounts, test files; check
+`/proc/1/mountinfo` after namespace experiments) and say so. Tell the user which
+crashes your experiments caused. A live fix on the device lasts until reboot.

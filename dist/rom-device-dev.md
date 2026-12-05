@@ -76,7 +76,8 @@ check the exact destination and use a pinned force-with-lease for an authorized 
 |---|---|
 | Evidence, uncertainty, root-cause reasoning | [engineering-judgment.md](references/engineering-judgment.md) |
 | Device/HAL audit and sibling-device comparison | [device-tree-audit.md](references/device-tree-audit.md) |
-| First-boot or subsystem failure | [first-boot-debugging.md](references/first-boot-debugging.md) |
+| First-boot or subsystem failure; is the fix on the device | [first-boot-debugging.md](references/first-boot-debugging.md) |
+| Builds, signing and what a build contains | [build-verification.md](references/build-verification.md) |
 | Identity, credit, publishing and history | [git-conventions.md](references/git-conventions.md) |
 | Manifest selection and cross-repo changes | [repo-manifests.md](references/repo-manifests.md) |
 | Kernel, modules and device trees | [kernel-level-work.md](references/kernel-level-work.md) |
@@ -126,6 +127,56 @@ The format contract is `frameworks/base/cmds/bootanimation/` (`FORMAT.md`,
   Resolve paths from the script's location, not an inherited `ANDROID_BUILD_TOP`.
 
 For playback smoothness on the device, see `performance-tuning.md`.
+
+
+---
+
+<!-- references/build-verification.md -->
+
+# Builds, signing and what a build contains
+
+## Before building
+
+- A no-build instruction covers module compiles and "quick checks" too; use static
+  review and say what stays untested.
+- Use the tree's own entrypoint (`vendor/<rom>/build/envsetup.sh`, scripts at the
+  tree root). Commands from another ROM family (`breakfast`, `mka bacon`) may not exist.
+- Read `BUILD_ID` and `TARGET_RELEASE` from the build; notes go stale.
+- After `repo sync`, look for Git LFS pointer files (small text files starting with
+  `version https://git-lfs`) in place of images or APKs; run `git lfs pull` there.
+- One `out/` per build. Detect running builds by exact process name
+  (`pgrep -u "$(id -u)" -x 'soong_ui|ninja|soong_build' -l`); `pgrep -f` and
+  `pkill -f` can match their own command line.
+
+## What a build contains
+
+- Product config is read when the build starts; later edits are not in it. Compare edit
+  times with `out/soong/soong.*.variables` and the ninja file mtimes, and tell the user
+  which edits a given zip contains.
+- A wrapper's exit status is not success. Success is a new artifact with a fresh mtime
+  and plausible size. Some failures appear only at target-files/OTA generation (VINTF
+  assembly, partition size); check partition budgets before packing.
+- A kill with no compiler error (exit 137) on a shared host is usually memory or load.
+  Check OOM logs and load, then retry with a bounded `-j`.
+- Faster gates: `m <module>` (add `selinux_policy` for policy and neverallow checks)
+  before a full build. If Soong cannot run, a module's compile commands can be taken
+  from the existing ninja graph; report that as a partial check.
+
+## Signing
+
+- Generate release keys with `development/tools/make_key` into a private, ignored
+  directory. Do not invent certificate subject fields; ask. Confirm the key path the
+  build actually includes. Never push private keys to any remote. Changing keys needs
+  a clean flash.
+- An app dying in `selinux_android_setcontext` with `seinfo=default` usually means its
+  signer does not match the generated `mac_permissions.xml`, not a missing allow rule.
+  Compare the APK signer digest with that file; an app-local `certificate:` keeps the
+  AOSP signer, and shared-UID apps must agree.
+- For a test-key OTA from a finished build, run `ota_from_target_files -k
+  build/make/target/product/security/testkey` on the existing target-files zip rather
+  than a release-signing wrapper that expects a release key layout.
+
+To confirm what the device is actually running, see `first-boot-debugging.md`.
 
 
 ---
@@ -286,6 +337,10 @@ use ordinary prose rather than a ritual confidence score or a generic disclaimer
 Select the device explicitly when more than one is connected. On a host use `adb`;
 in Termux use local commands only when that phone is the target. Root availability
 and readable log buffers vary. A permission error is missing evidence, not no errors.
+The adb shell is not root on user builds: an empty `ls` or `getprop` there proves
+nothing; compare with the blob list and prop files. adb may run through a tunnelled
+server (`ADB_SERVER_SOCKET`); "connection refused" then means the tunnel is down, so
+check the environment before reporting that no device exists.
 
 Capture logs before clearing buffers or restarting services:
 
@@ -300,6 +355,14 @@ Record firmware, build fingerprint, kernel release, slot and reproduction steps.
 Reproduce once with timestamps and collect the relevant subsequent logs. Inspect
 pstore/ramoops and tombstones when a crash or reboot is involved. Redact sensitive
 logs before publishing; keep raw captures local.
+
+## Confirm the device runs the fix
+
+Before diagnosing "still broken", prove the change is installed. `ro.build.date` is
+when the build started. Compare the installed APK or file hash with the `out/` copy
+and with commit times, and inspect the installed artifact itself (for example
+`aapt2 dump xmltree` on the pulled APK). A log captured before the fix was built
+cannot judge the fix. Report status per layer: in source, compiled, on the device.
 
 ## Trace the failing path
 
@@ -353,6 +416,13 @@ Repeat the same reproduction and check the predicted evidence. Include a nearby
 regression scenario such as service restart, suspend/resume or cancellation when
 relevant. State whether the fix was only reviewed, compiled, flashed or exercised;
 never substitute a static preflight result for those stages.
+
+Native HAL tests can run without flashing: push the test binary and any interface
+libraries it needs to `/data/local/tmp`, run with `LD_LIBRARY_PATH`, then delete them.
+
+Restore everything changed for testing (props, settings, mounts, test files; check
+`/proc/1/mountinfo` after namespace experiments) and say so. Tell the user which
+crashes your experiments caused. A live fix on the device lasts until reboot.
 
 
 ---

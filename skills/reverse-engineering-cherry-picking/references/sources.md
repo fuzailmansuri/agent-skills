@@ -26,6 +26,7 @@ returns 404; compare trees (`vendor-tree-diff.py`) or patches instead.
 
 - Patch: `https://HOST/GROUP/PROJECT/-/commit/SHA.patch`, MR: `/-/merge_requests/N.patch`.
 - List: `https://HOST/api/v4/projects/GROUP%2FPROJECT/repository/commits?ref_name=BR&path=P`.
+  Per-file history at a CLO tag separates the authors of a bulk vendor import.
 - Raw file: `https://HOST/GROUP/PROJECT/-/raw/REF/PATH`.
 - CLO kernel and vendor trees: `git.codelinaro.org/clo/la/...`. Use tags matching our base (`LA.VENDOR...`).
 - If `git.codelinaro.org` times out on the build host during a QSSI/CLO tag sync, verify
@@ -49,6 +50,8 @@ returns 404; compare trees (`vendor-tree-diff.py`) or patches instead.
 - Patch: `https://HOST/changes/N/revisions/current/patch` (base64 of a format-patch).
 - Metadata: `.../revisions/current/commit`.
 - Open (unmerged) changes are fine to read. Treat them as unreviewed code.
+- LineageOS answers anonymously; AOSPA's Gerrit may return nothing to logged-out
+  clients, so use its GitHub mirrors.
 
 ## kernel.org
 

@@ -82,4 +82,5 @@ check the exact destination and use a pinned force-with-lease for an authorized 
 | Performance, memory, display and scheduler tuning | [performance-tuning.md](references/performance-tuning.md) |
 | Build properties, KeyMint and attestation | [props-integrity.md](references/props-integrity.md) |
 | SystemUI, Settings, theming and UI checks | [ui-ux-systemui.md](references/ui-ux-systemui.md) |
+| Boot animation packaging and rendering | [boot-animation.md](references/boot-animation.md) |
 | Private fork map and sync log | [upstreams-template.md](references/upstreams-template.md) |

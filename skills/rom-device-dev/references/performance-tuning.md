@@ -4,6 +4,26 @@ Prefer established AOSP and Android Common Kernel (ACK) mechanisms over vendor h
 or copied property blocks. Measure frame pacing, PSI/swap pressure, thermals, and
 regressions on the target hardware before keeping any change.
 
+## 0. Diagnose before tuning
+
+- For a smoothness complaint, trace one frame from touch to panel (input boost, hint
+  session, power HAL, scheduler, SurfaceFlinger, GPU, composer, panel mode) before
+  diffing components one at a time. Boost logic is a common culprit; for example, easy
+  frames must not drive a load boost below baseline.
+- A measurement is valid only with the screen on and unlocked, debug overlays such as
+  profile-HWUI off, no crash-looping services, and the same harness before and after.
+  Retract a "root cause" the numbers do not support.
+- Work within the user's constraints (make blur cheaper rather than disabling it).
+  When the user names a smooth reference build, diff it first, release config included.
+- Review third-party "smoothness" commits as code, not by title. Do not copy global
+  compiler flags from another ROM without measurements; they rebuild everything and
+  can break toolchains.
+- Check that precompiled code reaches the device: `BOARD_USES_SYSTEM_OTHER_ODEX`
+  places odex on `system_other`, which OTAs do not carry. Inspect target-files and
+  `dumpsys package dexopt`. Precompile selectively; image size is a real cost, and
+  prebuilt apps need correct `uses_libs` to be compiled.
+- Batch measurements and change one variable at a time; restore all state afterwards.
+
 ## 1. Upstream contracts over OEM hooks and duplicate props
 
 - **Cgroups / task placement:** Replace deprecated `writepid /dev/cpuset/... /dev/stune/...`

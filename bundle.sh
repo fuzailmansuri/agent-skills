@@ -11,6 +11,7 @@ case "${1:-}" in
 esac
 ROOT=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$ROOT/dist"
+rm -f "$ROOT"/dist/*.md
 for skill in "$ROOT"/skills/*/; do
     skill=${skill%/}
     [ -f "$skill/SKILL.md" ] || continue

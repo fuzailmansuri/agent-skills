@@ -14,7 +14,12 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPTS = ROOT / 'skills/reverse-engineering-cherry-picking/scripts'
+SCRIPTS = ROOT / 'skills/aosp-porting/scripts'
+PONYTAIL_BLOBS = {
+    'SKILL.md': 'd64edd32265ba21cbf5270158f04e97d96925f27',
+    'LICENSE': '715d483338cea4365f0d91a27799cf61226d6bcf',
+    'CREDITS.md': '8575e435fad7bae99ab88a13714e2d8aa78ee47c',
+}
 
 
 def load(name):
@@ -22,6 +27,11 @@ def load(name):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def git_blob_sha1(data):
+    header = ('blob %d\0' % len(data)).encode('ascii')
+    return hashlib.sha1(header + data).hexdigest()
 
 
 class SkillTests(unittest.TestCase):
@@ -53,7 +63,7 @@ class SkillTests(unittest.TestCase):
         return repo
 
     def commit(self, repo, name, content, subject):
-        (repo / name).write_text(content)
+        (repo / name).write_bytes(content.encode('utf-8'))
         self.git(repo, 'add', name)
         self.git(repo, 'commit', '-qm', subject)
         return self.git(repo, 'rev-parse', 'HEAD')
@@ -72,7 +82,7 @@ class SkillTests(unittest.TestCase):
             result = self.run_command([sys.executable, SCRIPTS / 'preflight.py',
                                        '--dt', directory], check=False)
             self.assertNotEqual(result.returncode, 0)
-        (self.work / 'device.mk').write_text('PRODUCT_DEVICE := fixture\n')
+        (self.work / 'device.mk').write_text('PRODUCT_DEVICE := fixture\n', encoding='utf-8')
         self.run_command([sys.executable, SCRIPTS / 'preflight.py', '--dt', self.work])
         result = self.run_command([sys.executable, SCRIPTS / 'preflight.py', '--dt',
                                    self.work, '--hw', self.work / 'missing'], check=False)
@@ -82,7 +92,8 @@ class SkillTests(unittest.TestCase):
         module = load('preflight')
         (self.work / 'property_contexts').write_text(
             'vendor.fixture u:object_r:first_prop:s0 exact string\n'
-            'vendor.fixture u:object_r:second_prop:s0 exact string\n')
+            'vendor.fixture u:object_r:second_prop:s0 exact string\n',
+            encoding='utf-8')
         module.check_sepolicy([str(self.work)])
         self.assertEqual(len(module.ERRORS), 1)
         self.assertIn('first_prop', module.ERRORS[0][1])
@@ -90,13 +101,29 @@ class SkillTests(unittest.TestCase):
 
     def test_preflight_counts_same_file_declarations_once_per_scan(self):
         module = load('preflight')
-        (self.work / 'types.te').write_text('type fixture, domain;\ntype fixture, domain;\n')
+        (self.work / 'types.te').write_text('type fixture, domain;\ntype fixture, domain;\n', encoding='utf-8')
         module.check_sepolicy([str(self.work), str(self.work)])
         self.assertEqual(len(module.ERRORS), 1)
-        (self.work / 'types.te').write_text('type fixture, domain;\n')
+        (self.work / 'types.te').write_text('type fixture, domain;\n', encoding='utf-8')
         module.ERRORS.clear()
         module.check_sepolicy([str(self.work), str(self.work)])
         self.assertEqual(module.ERRORS, [])
+
+    def test_preflight_scope_normalizes_windows_and_posix_paths(self):
+        module = load('preflight')
+        self.assertEqual(module.policy_scope(r'C:\tree\device\sepolicy\vendor'), 'vendor')
+        self.assertEqual(module.policy_scope('/tree/device/sepolicy/private'), 'private')
+        self.assertEqual(module.policy_scope(r'C:\tree\device\sepolicy\public'), 'public')
+
+    def test_preflight_vendor_dir_paths_are_posix(self):
+        module = load('preflight')
+        vendor_dir = self.work / 'vendor'
+        lib_dir = vendor_dir / 'proprietary' / 'lib'
+        lib_dir.mkdir(parents=True)
+        (lib_dir / 'x.so').write_bytes(b'')
+        vendor = module.Vendor(None, str(vendor_dir))
+        self.assertIn('proprietary/lib/x.so', vendor.files)
+        self.assertTrue(all('\\' not in p for p in vendor.files))
 
     def test_preflight_rejects_malformed_and_duplicate_vintf(self):
         module = load('preflight')
@@ -128,13 +155,30 @@ class SkillTests(unittest.TestCase):
         before = self.git(target, 'rev-parse', 'HEAD')
         self.commit(source, 'file', 'after\n', 'Fix fixture')
         patch_text = self.run_command(['git', '-C', source, 'format-patch', '-1', '--stdout']).stdout
-        (self.work / 'input.mbox').write_text(patch_text)
+        (self.work / 'input.mbox').write_bytes(patch_text.replace('\r\n', '\n').encode('utf-8'))
         self.run_command([sys.executable, SCRIPTS / 'fetch-patch.py', 'input.mbox',
                           '-o', 'output.mbox', '-C', target, '--check'])
         self.assertEqual(self.git(target, 'rev-parse', 'HEAD'), before)
-        self.assertEqual((target / 'file').read_text(), 'before\n')
+        self.assertEqual((target / 'file').read_text(encoding='utf-8'), 'before\n')
         self.assertEqual(self.git(target, 'status', '--porcelain'), '')
         self.assertEqual(len(self.git(target, 'worktree', 'list').splitlines()), 1)
+
+    def test_fetch_patch_writes_utf8_lf_mbox(self):
+        source = self.init_repo('source')
+        self.commit(source, 'file', 'before\n', 'Initial')
+        self.commit(source, 'file', 'after\n', 'Fix fixture')
+        patch_text = self.run_command(['git', '-C', source, 'format-patch', '-1', '--stdout']).stdout
+        patch_text = patch_text.replace('\r\n', '\n')
+        patch_text = re.sub(r'^From: .*$', 'From: Jörg Ünïcode <jorg@example.invalid>', patch_text, count=1, flags=re.M)
+        patch_text = patch_text.replace('Fix fixture\n\n', 'Fix fixture\n\nü\n\n', 1)
+        input_mbox = self.work / 'unicode.mbox'
+        out_mbox = self.work / 'out.mbox'
+        input_mbox.write_bytes(patch_text.encode('utf-8'))
+        self.run_command([sys.executable, SCRIPTS / 'fetch-patch.py', str(input_mbox), '-o', str(out_mbox)])
+        out_bytes = out_mbox.read_bytes()
+        out_bytes.decode('utf-8')
+        self.assertIn('Jörg'.encode('utf-8'), out_bytes)
+        self.assertNotIn(b'\r\n', out_bytes)
 
     def test_upstream_same_subject_is_not_have(self):
         source = self.init_repo('source')
@@ -165,7 +209,7 @@ class SkillTests(unittest.TestCase):
         result = self.run_command(['bash', SCRIPTS / 'upstream-diff.sh', '-C', repo,
                                    '-u', repo, '-b', 'upstream', '-f', 'fork', '-s', base])
         self.assertRegex(result.stdout, r'CLEAN\s+' + change[:8])
-        self.assertEqual((repo / 'file').read_text(), 'before\n')
+        self.assertEqual((repo / 'file').read_text(encoding='utf-8'), 'before\n')
 
     def test_empty_blob_list_is_valid(self):
         repo = self.init_repo('source')
@@ -177,9 +221,11 @@ class SkillTests(unittest.TestCase):
     def test_followup_search_paginates(self):
         module = load('followups')
         calls = []
+
         def fake(path):
             calls.append(path)
             return [{'sha': str(i)} for i in range(100)] if path.endswith('&page=1') else [{'sha': 'last'}]
+
         with patch.object(module, 'gh', side_effect=fake):
             self.assertEqual(len(list(module.pages('endpoint?sha=pinned'))), 101)
         self.assertEqual(len(calls), 2)
@@ -283,17 +329,26 @@ class SkillTests(unittest.TestCase):
         self.assertEqual(writes, [])
 
     def test_installer_scopes_destinations_and_preserves_foreign_links(self):
+        probe_dir = self.work / 'probe'
+        probe_dir.mkdir()
+        try:
+            (self.work / 'probe-link').symlink_to(probe_dir, target_is_directory=True)
+        except OSError:
+            self.skipTest('symlinks need privilege on this host')
         target = self.work / 'agent skills'
         target.mkdir()
         foreign = self.work / 'foreign'
         foreign.mkdir()
-        link = target / 'rom-device-dev'
+        link = target / 'aosp-dev'
         link.symlink_to(foreign, target_is_directory=True)
+        dangling = target / 'old-skill'
+        dangling.symlink_to(ROOT / 'skills/old-skill', target_is_directory=True)
         self.run_command(['bash', ROOT / 'install.sh', '--to', target])
+        self.assertFalse(dangling.is_symlink())
         self.assertEqual(link.resolve(), foreign)
         self.run_command(['bash', ROOT / 'install.sh', '--to', target, '--force'])
-        self.assertEqual(link.resolve(), ROOT / 'skills/rom-device-dev')
-        backups = list(target.glob('rom-device-dev.bak.*/rom-device-dev'))
+        self.assertEqual(link.resolve(), ROOT / 'skills/aosp-dev')
+        backups = list(target.glob('aosp-dev.bak.*/aosp-dev'))
         self.assertEqual(len(backups), 1)
         self.assertEqual(backups[0].resolve(), foreign)
         self.run_command(['bash', ROOT / 'install.sh', '--to', target, '--remove'])
@@ -307,14 +362,45 @@ class SkillTests(unittest.TestCase):
         shutil.copy2(ROOT / 'bundle.sh', copy / 'bundle.sh')
         self.run_command(['bash', copy / 'bundle.sh'])
         for skill in (copy / 'skills').iterdir():
-            bundle = (copy / 'dist' / (skill.name + '.md')).read_text()
+            bundle = (copy / 'dist' / (skill.name + '.md')).read_text(encoding='utf-8')
             for path in [skill / 'SKILL.md', skill / 'CREDITS.md', skill / 'LICENSE', *skill.glob('references/*.md')]:
                 if path.is_file():
-                    self.assertIn(path.read_text(), bundle)
+                    self.assertIn(path.read_text(encoding='utf-8'), bundle)
+
+    def test_size_guardrails(self):
+        self.assertLessEqual(len((ROOT / 'AGENTS.md').read_bytes()), 2560)
+        for skill in sorted((ROOT / 'skills').iterdir()):
+            if not skill.is_dir() or skill.name == 'ponytail':
+                continue
+            skill_md = skill / 'SKILL.md'
+            self.assertLessEqual(len(skill_md.read_bytes()), 3584, str(skill_md))
+            for ref in sorted((skill / 'references').glob('*.md')):
+                self.assertLessEqual(len(ref.read_bytes()), 20480, str(ref))
+
+    def test_vendored_ponytail_is_byte_identical(self):
+        ponytail = ROOT / 'skills/ponytail'
+        for name, expected_sha in PONYTAIL_BLOBS.items():
+            actual_sha = git_blob_sha1((ponytail / name).read_bytes())
+            self.assertEqual(actual_sha, expected_sha, f'ponytail/{name} changed')
+
+    def test_skill_frontmatter(self):
+        for skill in sorted((ROOT / 'skills').iterdir()):
+            if not skill.is_dir():
+                continue
+            text = (skill / 'SKILL.md').read_text(encoding='utf-8')
+            self.assertTrue(text.startswith('---\n'), f'{skill.name}: missing frontmatter')
+            fm = text.split('---', 2)[1]
+            self.assertRegex(fm, rf'(?m)^name:\s*{re.escape(skill.name)}\s*$')
+            self.assertRegex(fm, r'(?m)^description:\s*\S+')
+
+    def test_dist_matches_skills(self):
+        skill_names = {p.name for p in (ROOT / 'skills').iterdir() if p.is_dir()}
+        dist_names = {p.stem for p in (ROOT / 'dist').glob('*.md')}
+        self.assertEqual(dist_names, skill_names)
 
     def test_local_markdown_links_resolve(self):
         for path in [ROOT / 'README.md', ROOT / 'AGENTS.md', *ROOT.glob('skills/**/*.md')]:
-            for target in re.findall(r'\]\(([^)]+)\)', path.read_text()):
+            for target in re.findall(r'\]\(([^)]+)\)', path.read_text(encoding='utf-8')):
                 if '://' in target or target.startswith('#'):
                     continue
                 destination = target.split('#', 1)[0]

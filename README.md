@@ -1,36 +1,60 @@
 # agent-skills
 
-Reusable Android engineering skills for AI coding agents. One copy in this repo, linked into every
-agent. Skills are written generically so they work on any device or ROM; personal
-repo-specific notes belong in `_personal/` (gitignored, never published).
+Lean, source-backed Android 16 and Android 17 AOSP engineering skills for AI
+coding agents. Personal device maps and sync logs belong in `_personal/`
+(gitignored, never pushed).
 
 | Skill | What it covers | Credit |
 |---|---|---|
-| [`read-android-source`](skills/read-android-source/SKILL.md) | Reading upstream Android source online: AOSP, Qualcomm CodeLinaro (LA. tags), LineageOS, custom-ROM mirrors; the AOSP/CLO/Lineage tree map | original work, this repo's author |
-| [`reverse-engineering-cherry-picking`](skills/reverse-engineering-cherry-picking/SKILL.md) | Android RE (blobs, HALs, APKs, firmware, live device, SELinux), cherry-picking/porting with credit, upstream sync, build-safety without builds, history surgery, parallel-tree sync | original work, this repo's author (including battle-tested case studies) |
-| [`aosp-clo-research-port`](skills/aosp-clo-research-port/SKILL.md) | Research-first porting: find an existing upstream fix (AOSP, CodeLinaro, LineageOS Gerrit, AOSPA, GitHub) before writing code, then port small credited commits | original work, this repo's author |
-| [`rom-device-dev`](skills/rom-device-dev/SKILL.md) | Android ROM device-tree bring-up and maintenance for any device/ROM: runbook rules, manifests, subsystem fixes, first-boot debugging, kernel-level work, integrity hygiene | original work, this repo's author |
-| [`agent-collaboration`](skills/agent-collaboration/SKILL.md) | Working defaults for agents on long or shared tasks: instruction scope, workspace and parallel-agent hygiene, status reporting, device-state cleanup, commit and push checks | original work, this repo's author |
-| [`reverse-engineer-anything`](skills/reverse-engineer-anything/SKILL.md) | **Verbatim fork of [REA](https://github.com/morluto/rea)** (npm `rea-agents`) — native, managed, Electron/JS, packaged, firmware and browser RE with agents | **FULL credit to [REA](https://github.com/morluto/rea) and its authors** — see [`CREDITS.md`](skills/reverse-engineer-anything/CREDITS.md); synced to upstream `a4b4957` |
+| [`aosp-dev`](skills/aosp-dev/SKILL.md) | Primary-source AOSP/CLO/Gerrit research, Android 16/17 bring-up, 7-layer debugging triage, measurement-only profiling, blast-radius checks | original work, this repo's author |
+| [`aosp-porting`](skills/aosp-porting/SKILL.md) | Upstream search, follow-up vetting, worktree trial picks, structured backporting with credit, static preflight, Android ELF/APK/AVC inspection | original work, this repo's author |
 | [`ponytail`](skills/ponytail/SKILL.md) | **Verbatim copy of the core skill of [Ponytail](https://github.com/DietrichGebert/ponytail)** (MIT): the smallest change that fully solves the task | **FULL credit to [Ponytail](https://github.com/DietrichGebert/ponytail) and its author** — see [`CREDITS.md`](skills/ponytail/CREDITS.md) |
 
-## Engineering standard
+## Android 16 & Android 17 Baseline
 
-The original Android skills require source-backed reasoning: verify the target
-branch and interface contract, separate facts from inferences, and admit missing
-knowledge, access, tools or hardware. Agents must challenge unsupported fixes,
-correct their own mistakes, and never fabricate APIs, evidence or successful tests.
-Static review is reported as static review; compilation, boot, behavior and
-performance need their own evidence. See the
-[engineering-judgment guide](skills/rom-device-dev/references/engineering-judgment.md).
+- **Build & config:** Soong (`Android.bp`) and `aconfig` flags (`Android.mk` is migration debt); SKU filtering via `/product/etc/sysconfig/sku_<name>/` (`install-in-user-type`).
+- **Treble, Linker & VNDK:** VNDK is deprecated; vendor libraries must be self-contained or use LL-NDK / stable AIDL, verified via `system/linkerconfig` namespaces.
+- **16 KB page size:** Audit ELF `LOAD` segment alignment (`llvm-readelf -l`) and page-size overhead (`showmap`, `du` vs `du -b`).
+- **VINTF & AIDL HALs:** AIDL HALs are default; `<hal optional="true">` is unsupported in Android 16+. Verify with `lshal`, `/vendor/etc/vintf/`, APEX fragments, and `assemble_vintf`.
+- **Kernel & boot:** GKI (`android16-6.12`, `android17-6.18`), strict KMI, `vendor_dlkm`/`odm_dlkm`/`system_dlkm`, `BOARD_BOOTCONFIG` (`/proc/bootconfig`), and GBL / `fastbootd` dynamic partitions.
 
-Vendored REA and Ponytail instructions remain upstream copies with their own scope.
+## Cross-Agent Handoff
 
-## Install
+Any agent (Claude Code, Codex, Gemini CLI, Antigravity) should be able to resume
+work cold:
+
+- **Commit body template:**
+  - Root cause and exact scope of the change
+  - Upstream SHA/URL (if ported or backported, plus exact adaptations/deviations)
+  - Verification state: `written` / `committed` / `compiled` / `device-verified`
+  - Known side-effects or remaining gaps
+- **Multi-step / paused tasks:** Maintain gitignored `.agent-handoff.md` in the
+  target repo root with: **goal**, **verified facts** (file paths, SHAs, URLs),
+  **modified files**, **dead ends already ruled out**, and **exact next step**.
+
+## Controlled Self-Improvement
+
+When real engineering work reveals a verified, device-agnostic Android 16/17
+platform change, broken command, or recurring pitfall—or disproves an existing
+rule—update the owning skill reference or script surgically:
+
+- Replace or refine stale guidance instead of appending anecdotes.
+- Never add device-specific hacks, one-off bug stories, or speculative advice.
+- Keep edits within the enforced size caps (`AGENTS.md` <= 2.5 KB,
+  non-vendored `SKILL.md` <= 3.5 KB, non-vendored `references/*.md` <= 20 KB)
+  and pass `tests/test_skills.py`.
+
+## Install & Migration
+
+Previous skill folders (`rom-device-dev`, `read-android-source`,
+`reverse-engineering-cherry-picking`, `aosp-clo-research-port`,
+`agent-collaboration`, `reverse-engineer-anything`) were consolidated or removed.
+Re-run `install.sh` to link the current skills and prune dangling symlinks from
+old checkouts:
 
 ```sh
 git clone https://github.com/fuzailmansuri/agent-skills ~/agent-skills
-bash ~/agent-skills/install.sh          # links skills into every agent found
+bash ~/agent-skills/install.sh          # links current skills & prunes stale links
 bash ~/agent-skills/install.sh --list   # where each skill is linked
 bash ~/agent-skills/install.sh --to /path/to/skills  # only this destination
 ```
@@ -42,56 +66,29 @@ bash ~/agent-skills/install.sh --to /path/to/skills  # only this destination
 | Gemini CLI | `~/.gemini/skills/` |
 | Antigravity CLI | `~/.gemini/config/skills/` |
 | Anything with SKILL.md | `bash install.sh --to DIR` |
-| Agents without skills (Cursor, Aider...) | point them at `AGENTS.md` or open this repo |
+| Agents without skills | point them at `AGENTS.md` or open this repo |
 | Chat-only models | paste `dist/<skill>.md` |
 
-Update linked installations: `git -C ~/agent-skills pull --ff-only`. Run the installer
-again when skills are added. Existing files, directories and links to other sources
-are skipped unless `--force` is supplied; replacement creates a unique backup beside
-the destination. `--remove` removes only this checkout's links. `--to DIR` now limits
-all actions to the explicit destination (repeatable); it does not also install globally.
-Copies installed by another tool need that tool's update workflow.
+## Requirements & Validation
 
-## Requirements for the scripts
-
-Python 3.8+ (stdlib only) and Bash; `upstream-diff.sh` needs Bash 4+. Git operations
-need `git` and the intended `user.name` / `user.email` in the target repository.
-GitHub operations need authenticated `gh` with access to the selected repo. Local
-static checks and `-h` do not require GitHub or a configured identity. Local-device
-`--live` / `--su` operations require a compatible Android environment and permissions;
-they do not target a phone connected to a workstation automatically.
-
-## Validate changes
+Scripts use Python 3.8+ (stdlib only) and Bash (`upstream-diff.sh` requires
+Bash 4+). GitHub helpers require authenticated `gh`. Run after any change:
 
 ```sh
-python3 -m unittest discover -s tests -v
+python -m unittest discover -s tests -v
 bash bundle.sh
 git diff --check
 ```
-
-The offline regression suite exercises real temporary Git repositories, malformed
-inputs, mock GitHub responses, isolated installation destinations and bundle/license
-contents. CI also checks that committed bundles match their sources. These checks
-validate the helpers and packaging, not Android builds or model behavior.
-
-## Credit policy (applies to ALL skills)
-
-- Forked third-party skills keep **full original credit** — `CREDITS.md` in their folder,
-  an entry here, and unchanged text (see the REA fork).
-- Borrowed methods cite their source (URL + SHA) when non-trivial.
-- Commit examples use placeholders; personal repo maps and sync logs stay
-  in gitignored `_personal/` (same column layout as
-  [`rom-device-dev`'s template](skills/rom-device-dev/references/upstreams-template.md)).
-- No AI attribution trailers anywhere — human co-authors only.
 
 ## Layout
 
 ```
 skills/<name>/SKILL.md         instructions (Agent Skills format)
 skills/<name>/references/*.md  detail, loaded on demand
-skills/<name>/scripts/*        tools the skill runs
-skills/<name>/CREDITS.md       required for forked skills
+skills/<name>/scripts/*        tools the skill runs (aosp-porting)
+skills/<name>/CREDITS.md       required for vendored skills
 dist/<name>.md                 single-file bundles (./bundle.sh)
-_personal/                     gitignored private device data (yours; never pushed)
-AGENTS.md                      index for agents that open this repo
+_personal/                     gitignored private device data (never pushed)
+.agent-handoff.md              gitignored cross-agent resume state (in target repos)
+AGENTS.md                      index and operating rules
 ```

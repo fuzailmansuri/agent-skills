@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Link every skill in skills/ into the folders coding agents load skills from.
+# Link every skill in skills/ into the folders coding agents load skills from,
+# and prune dangling links left by removed skills from this checkout.
 #
 #   ./install.sh            link into ~/.agents/skills, ~/.claude/skills and every
 #                           other agent folder whose agent is installed
@@ -30,6 +31,23 @@ targets=("$HOME/.agents/skills" "$HOME/.claude/skills")    # shared location, Cl
 [ -d "$HOME/.gemini" ] && targets+=("$HOME/.gemini/skills")         # Gemini CLI
 [ -d "$HOME/.gemini/config" ] && targets+=("$HOME/.gemini/config/skills")   # Antigravity CLI
 if [ ${#EXTRA[@]} -gt 0 ]; then targets=("${EXTRA[@]}"); fi
+
+if [ "$MODE" = "install" ]; then
+    for t in "${targets[@]}"; do
+        [ -d "$t" ] || continue
+        for entry in "$t"/*; do
+            [ -L "$entry" ] || continue
+            target=$(readlink "$entry")
+            case "$target" in
+                "$ROOT/skills/"*)
+                    if [ ! -e "$entry" ]; then
+                        rm "$entry"
+                        echo "pruned   $entry"
+                    fi ;;
+            esac
+        done
+    done
+fi
 
 for skill in "$ROOT"/skills/*/; do
     skill=${skill%/}

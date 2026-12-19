@@ -130,6 +130,32 @@ When authorized:
 5. Push once with `--force-with-lease=refs/heads/BRANCH:REVIEWED_SHA` (never
    unconditional `--force`); delete `refs/original/*` after verifying.
 
+Practical limits met while doing the above:
+- **Backups:** `git bundle create FILE REF` needs a ref name, not a bare SHA
+  (make a branch first). Prove a bundle by cloning it before deleting anything.
+- **LFS repos:** Set `GIT_LFS_SKIP_SMUDGE=1` for worktrees and rebases that do
+  not touch the LFS files; the smudge filter otherwise fails without the objects.
+- **Shallow refs** cannot seed a new branch in another clone; fetch the full
+  branch from the remote instead.
+- **Someone else rewrote the same commits:** Before pushing, fetch the remote
+  tip. If `git diff --quiet REMOTE_TIP LOCAL_BASE` shows identical trees under
+  different SHAs, put the new commit on the remote tip instead of forcing.
+- **Deleting branches or repos:** Move the default branch first, back up each
+  ref, and never delete a branch that only mirrors the fork parent's default.
+
+### Reverting a Feature That Spans Repos
+
+Dropping a feature (for example an in-tree HAL replacing a stock blob) is not
+one revert. List every repo the original change touched and undo each:
+- **Device tree:** `PRODUCT_PACKAGES`, soong config, namespaces,
+  `proprietary-files.txt`, `genfs_contexts` / `file_contexts`, init `.rc`.
+- **Vendor repo:** the blobs themselves plus the generated `Android.bp` / `.mk`
+  entries; confirm restored blobs match the current stock build byte for byte.
+- **Hardware / common repo:** the HAL, its sepolicy, and any root `Android.bp`
+  namespace file a later, unrelated commit still depends on.
+- **Manifest:** projects the old layout needs.
+Then diff the result against the reference tree you are matching, per path.
+
 ## 6. Static Verification Limits (`preflight.py`)
 
 Run `python scripts/preflight.py --dt DT [--hw HW ...] [--vendor O/R@REF]` when

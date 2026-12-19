@@ -50,6 +50,9 @@ symptoms. Capture evidence before clearing buffers or rebooting, pass
   with `assemble_vintf` (remember `<hal optional="true">` is unsupported in 16+).
 - Check `init` `.rc` service state (`getprop | grep init.svc.`) for restarting
   or disabled services.
+- When a setting has no effect, compare what the framework requested with what
+  the HAL did (`dumpsys vibrator_manager`, `dumpsys media.audio_policy`, ...)
+  before changing overlays: a HAL may map a whole input range to one output.
 
 ## Layer 5 — SELinux (Enforcing-First)
 
@@ -88,6 +91,8 @@ symptoms. Capture evidence before clearing buffers or rebooting, pass
   - `dumpsys meminfo` / `dumpsys gfxinfo <pkg> framestats`
 - Also verify live `aconfig` flag state with `aflags list` so fixes are not
   applied to inactive code paths.
+- One preopted app slow after a clean flash: suspect a rejected `.odex` (see
+  [build-and-release-verification.md](build-and-release-verification.md)).
 
 ## Cleanup
 

@@ -24,6 +24,8 @@ symptoms. Capture evidence before clearing buffers or rebooting, pass
 - Verify GBL / `fastbootd` dynamic partition mapping and `super` slot sizing if
   early mounts fail before `init` second stage.
 
+- For an empty or unbootable slot, follow [slot-recovery.md](slot-recovery.md).
+
 ## Layer 2 — Early Crash Capture (`pstore` / `dmesg`)
 
 - Inspect `/sys/fs/pstore/console-ramoops*` and `/sys/fs/pstore/pmsg-ramoops*`
@@ -93,6 +95,9 @@ symptoms. Capture evidence before clearing buffers or rebooting, pass
   applied to inactive code paths.
 - One preopted app slow after a clean flash: suspect a rejected `.odex` (see
   [build-and-release-verification.md](build-and-release-verification.md)).
+
+- Never cut a `dumpsys` short with `head` or `grep -q`: a service that does not
+  handle SIGPIPE dies with it. Write it to a file on the host, then search that.
 
 ## Cleanup
 

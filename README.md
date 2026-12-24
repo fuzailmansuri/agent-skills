@@ -8,6 +8,7 @@ coding agents. Personal device maps and sync logs belong in `_personal/`
 |---|---|---|
 | [`aosp-dev`](skills/aosp-dev/SKILL.md) | Primary-source AOSP/CLO/Gerrit research, Android 16/17 bring-up, 7-layer debugging triage, measurement-only profiling, blast-radius checks | original work, this repo's author |
 | [`aosp-porting`](skills/aosp-porting/SKILL.md) | Upstream search, follow-up vetting, worktree trial picks, structured backporting with credit, static preflight, Android ELF/APK/AVC inspection | original work, this repo's author |
+| [`rom-maintainer`](skills/rom-maintainer/SKILL.md) | How to run a maintainer's session: permission limits, builds in progress, pasted errors, squashing, honest reports | original work, this repo's author |
 | [`ponytail`](skills/ponytail/SKILL.md) | **Verbatim copy of the core skill of [Ponytail](https://github.com/DietrichGebert/ponytail)** (MIT): the smallest change that fully solves the task | **FULL credit to [Ponytail](https://github.com/DietrichGebert/ponytail) and its author** — see [`CREDITS.md`](skills/ponytail/CREDITS.md) |
 
 ## Android 16 & Android 17 Baseline

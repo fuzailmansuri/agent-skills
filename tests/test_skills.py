@@ -211,6 +211,29 @@ class SkillTests(unittest.TestCase):
         self.assertRegex(result.stdout, r'CLEAN\s+' + change[:8])
         self.assertEqual((repo / 'file').read_text(encoding='utf-8'), 'before\n')
 
+    def test_fold_commits_keeps_files_authors_and_uncommitted_edits(self):
+        repo = self.init_repo('source')
+        base = self.commit(repo, 'a', 'one\n', 'Initial')
+        target = self.commit(repo, 'a', 'two\n', 'Feature')
+        self.commit(repo, 'b', 'other\n', 'Unrelated')
+        fix = self.commit(repo, 'a', 'three\n', 'Fix feature')
+        tree = self.git(repo, 'rev-parse', 'HEAD^{tree}')
+        (repo / 'b').write_text('uncommitted\n', encoding='utf-8')
+        script = [sys.executable, SCRIPTS / 'fold-commits.py', '-C', repo, '--base', base]
+        self.run_command([*script, f'{target}<{fix}|Better feature'])
+        self.assertEqual(self.git(repo, 'rev-parse', 'HEAD'), fix)
+        self.run_command([*script, '--switch', f'{target}<{fix}|Better feature'])
+        self.assertEqual(self.git(repo, 'rev-parse', 'HEAD^{tree}'), tree)
+        self.assertEqual(self.git(repo, 'log', '--format=%s').split('\n'),
+                         ['Unrelated', 'Better feature', 'Initial'])
+        self.assertEqual(self.git(repo, 'show', 'HEAD~1:a'), 'three')
+        self.assertEqual((repo / 'b').read_text(encoding='utf-8'), 'uncommitted\n')
+        self.assertEqual(self.git(repo, 'rev-parse', f'refs/backup/before-fold-{fix[:12]}'), fix)
+        head = self.git(repo, 'rev-parse', 'HEAD')
+        bad = self.run_command([*script, '--switch', 'HEAD<HEAD~1'], check=False)
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertEqual(self.git(repo, 'rev-parse', 'HEAD'), head)
+
     def test_empty_blob_list_is_valid(self):
         repo = self.init_repo('source')
         old = self.commit(repo, 'proprietary-files.txt', '# empty\n', 'Initial')

@@ -83,7 +83,7 @@ across kernel/HAL generations):
 
 ## 5. Credit, Commit Body Standard & History Surgery
 
-**Policy:** Human credit only; **never** add AI attribution trailers. Forked
+**Policy:** The project's own commit rules win over the table below. Human credit only; **never** add AI attribution trailers. Forked
 third-party skills keep full original `CREDITS.md` and `LICENSE`; borrowed
 methods cite source URL + SHA. Personal fork maps and sync logs stay in
 gitignored `_personal/`.
@@ -121,7 +121,9 @@ When authorized:
    - Normalize author variants by **email** (`filter-branch --env-filter`).
    - Delete net-zero pairs only after patch-level verification (or adjacent
      `tree(A^) == tree(B)`).
-   - Squash only **adjacent** commits (reordering breaks intermediate trees).
+   - Fold fixes with `python scripts/fold-commits.py`: it leaves files alone,
+     works for non-adjacent commits, and stops if the final tree would differ.
+     Intermediate trees are not built, so say so.
    - Inject missing trailers via `--msg-filter` (grep first to avoid dupes).
    - Split bulk "import" commits using `python scripts/hunk-coverage.py`,
      assigning each upstream commit once and grouping leftovers by subsystem.

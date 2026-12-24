@@ -39,6 +39,7 @@ Run from this skill's folder; pass `-h` for flags (`python` / `bash`).
 | `followups.py` | Search GitHub for post-commit `REVERT`/`MENTION`/`FIX`/`TOUCH` |
 | `upstream-diff.sh` | Cumulative worktree trial picks (`HAVE` / `CLEAN` / `CONFLICT`) |
 | `hunk-coverage.py` | Added-line overlap between a bulk commit and candidate patches |
+| `fold-commits.py` | Fold fixes into earlier commits without touching files |
 | `credit.py` | Format author, source URLs, and trailers from upstream metadata |
 | `preflight.py` | Heuristic `lists`, `vendor`, `sepolicy`, `vintf`, `init`, `modules` |
 | `blob-intel.py` | Stdlib ELF deps, symbols, hints, strings, and dump cross-refs |

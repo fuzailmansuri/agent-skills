@@ -40,6 +40,7 @@ Run from this skill's folder; pass `-h` for flags (`python` / `bash`).
 | `followups.py` | Search GitHub for post-commit `REVERT`/`MENTION`/`FIX`/`TOUCH` |
 | `upstream-diff.sh` | Cumulative worktree trial picks (`HAVE` / `CLEAN` / `CONFLICT`) |
 | `hunk-coverage.py` | Added-line overlap between a bulk commit and candidate patches |
+| `fold-commits.py` | Fold fixes into earlier commits without touching files |
 | `credit.py` | Format author, source URLs, and trailers from upstream metadata |
 | `preflight.py` | Heuristic `lists`, `vendor`, `sepolicy`, `vintf`, `init`, `modules` |
 | `blob-intel.py` | Stdlib ELF deps, symbols, hints, strings, and dump cross-refs |
@@ -229,7 +230,7 @@ across kernel/HAL generations):
 
 ## 5. Credit, Commit Body Standard & History Surgery
 
-**Policy:** Human credit only; **never** add AI attribution trailers. Forked
+**Policy:** The project's own commit rules win over the table below. Human credit only; **never** add AI attribution trailers. Forked
 third-party skills keep full original `CREDITS.md` and `LICENSE`; borrowed
 methods cite source URL + SHA. Personal fork maps and sync logs stay in
 gitignored `_personal/`.
@@ -267,7 +268,9 @@ When authorized:
    - Normalize author variants by **email** (`filter-branch --env-filter`).
    - Delete net-zero pairs only after patch-level verification (or adjacent
      `tree(A^) == tree(B)`).
-   - Squash only **adjacent** commits (reordering breaks intermediate trees).
+   - Fold fixes with `python scripts/fold-commits.py`: it leaves files alone,
+     works for non-adjacent commits, and stops if the final tree would differ.
+     Intermediate trees are not built, so say so.
    - Inject missing trailers via `--msg-filter` (grep first to avoid dupes).
    - Split bulk "import" commits using `python scripts/hunk-coverage.py`,
      assigning each upstream commit once and grouping leftovers by subsystem.
@@ -330,6 +333,7 @@ Not runnable from a chat; on a machine with the repo, run them as described abov
 - `blob-intel.py`: Reverse-engineer Android ELF blobs (HALs, daemons, .so) with no binutils.
 - `credit.py`: Print the authorship and credit trailers for a commit built from upstream work.
 - `fetch-patch.py`: Fetch commits from any git host as an mbox for `git am`, without cloning.
+- `fold-commits.py`: Fold commits into earlier ones without touching a single file.
 - `followups.py`: Find upstream commits that came after a commit and revert, fix or touch it.
 - `hunk-coverage.py`: Which upstream commits explain a bulk commit? Added-line coverage per patch.
 - `preflight.py`: Heuristic static checks for an Android device tree; not a build or policy compiler.

@@ -98,8 +98,10 @@ when a query or pagination cap leaves gaps.
   `repo sync`.
 - Check edit timestamps against `out/soong/soong.*.variables` and ninja files.
   Treat a fresh artifact mtime and plausible size—not just wrapper exit code—as
-  build completion. Use `m <module>` as a fast gate; `selinux_policy` also runs
-  contexts tests a product build may skip (see
+  build completion; `out/error.log` is also empty when a build was stopped.
+  A shell that wraps `grep` breaks `lunch`: `unset -f grep egrep fgrep` first. Use
+  `m <module>` as a fast gate; `selinux_policy` also runs contexts tests a product
+  build may skip (see
   [build-and-release-verification.md](build-and-release-verification.md)).
 - Compare APK signer digests against generated `mac_permissions.xml` when apps
   fail with `seinfo=default`.

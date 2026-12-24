@@ -4,7 +4,8 @@
 |---|---|
 | `aosp-dev` | Primary-source AOSP/CLO/Gerrit lookup, Android 16/17 bring-up, 7-layer triage, measurement profiling, clean-room blast-radius checks |
 | `aosp-porting` | Upstream search, follow-up vetting, worktree trial picks, backporting with credit, static preflight, Android ELF/APK/AVC inspection |
-| `ponytail` | Minimal coding discipline (vendored verbatim; full credit to [Ponytail](https://github.com/DietrichGebert/ponytail), see `skills/ponytail/CREDITS.md`) |
+| `rom-maintainer` | Running a ROM owner's session: limits, builds, squashing, slot repair, reports |
+| `ponytail` | Minimal coding (vendored verbatim, see `skills/ponytail/CREDITS.md`) |
 
 ## Operating Rules
 

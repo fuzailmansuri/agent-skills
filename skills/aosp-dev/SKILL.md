@@ -39,5 +39,6 @@ backporting, or binary/APK inspection, use the `aosp-porting` skill.
 |---|---|
 | Upstream lookup, AOSP 16/17 tree map, Soong/VINTF/GKI/16KB invariants, build & manifest checks | [research-and-architecture.md](references/research-and-architecture.md) |
 | Deterministic 7-layer boot, HAL, SELinux, tombstone, and framework triage | [debugging-triage.md](references/debugging-triage.md) |
+| Empty or broken slots, wiping, sideload, bootloader locking | [slot-recovery.md](references/slot-recovery.md) |
 | Measurement-only profiling (`perfetto`, `gfxinfo`, freezer, cgroup v2, `showmap`) | [performance-profiling.md](references/performance-profiling.md) |
 | Artifact checks before release: dexpreopt context, signed package, SELinux targets, build gates | [build-and-release-verification.md](references/build-and-release-verification.md) |
